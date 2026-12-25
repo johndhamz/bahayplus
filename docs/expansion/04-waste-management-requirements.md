@@ -126,7 +126,7 @@ New request fields, which map to a proposed `waste_job_details` table (see doc 0
     - start date;
     - end date;
     - status: `active`, `paused` or `ended`.
-  - **Generation:** a daily job (the existing job runner, [V] `vercel.json` cron plus `run_daily_reminder_sync`, `calendar_notifications.sql:809`) creates bookings **14 days ahead**. Each booking gets the idempotency key `schedule:<id>:<date>`, and the existing unique index ([V] `service_transactions.sql:205`) makes reruns safe.
+  - **Generation:** a daily job (the existing job runner, [V] pg_cron runs `run_daily_reminder_sync`, `1000:809` and `1000:840`; **the bills generator's catch-up behavior is not inherited**, see doc 13 §2.7) creates bookings **14 days ahead**. Each booking gets the idempotency key `schedule:<id>:<date>`, and the existing unique index ([V] `service_transactions.sql:205`) makes reruns safe.
   - **Generated bookings:** each one is an ordinary booking. Reminders, notifications, work orders, evidence and reviews all work unchanged.
   - **Skips and exceptions:** handled by cancelling one generated occurrence, using the existing cancel-with-reason.
 - **Payment:** [V] "Recurring service payments" is **explicitly out of scope** (`docs/architecture/08-implementation-phases.md`, "Explicitly out of scope"). Recurring collection is therefore scheduling only. Payment stays off-platform per occurrence. **This needs product-owner confirmation.**
@@ -201,3 +201,7 @@ These are questions, not conclusions. Each needs independent legal verification 
 6. The household receives "crew on the way", "collected" and "completed" notifications.
 7. The household can confirm or dispute, and a dispute opens an admin case ([V] existing).
 8. Nothing changes for existing categories. The existing E2E suites and CI stay green.
+9. (Revised by doc 12, §2: feature states.) New waste requests and listings follow the doc 12, §2.3 action matrix: refused under `paused` and `emergency_stop`; under `paused`, existing quotations can still be accepted and bookings fulfilled; under `emergency_stop`, only cancellation, disputes, history and recovery of started jobs remain. Original criterion: waste requests and listings are refused while `feature.fulfillment.master` or `feature.waste.requests` / `feature.waste.provider_listing` is off (checked in SQL, server and UI). Turning them off never blocks progressing or completing existing waste bookings (ADR-13, doc 11, §3.5).
+10. Quote-stage details are saved as a versioned draft (partial validation). Acceptance materializes them atomically into the typed tables. An invalid or expired draft fails acceptance without side effects (ADR-03, doc 11, §1).
+11. Changing a draft after a quotation is sent makes that quotation unacceptable (`requote_required`) until the provider re-quotes. Draft retention never extends a quotation's validity.
+12. (Doc 13.) Waste features start `disabled`. A waste service can't be booked or requested through the legacy booking paths, and a provider can't move a service into a waste category unless listing is `enabled`. While paused, recurring generation is suspended, nothing is backfilled on resume, and affected households are notified.

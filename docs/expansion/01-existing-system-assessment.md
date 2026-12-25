@@ -123,7 +123,7 @@ The docs list **16 approved domains** (`docs/README.md:28-30`, `docs/architectur
 
   Only a few column grants remain, such as draft quotation notes and quotation lines.
 
-- **No anon access:** there are no anon policies, and anon cannot execute any public definer function (pgTAP `03:6-11`, `00:35-41`).
+- **No anon access:** there are no anon policies, and anon cannot execute any public definer function (pgTAP `03:6-11` for policies; `00_rls_coverage:33-39` for definer functions).
 - **pg_cron jobs:**
   - reminder worker, **every minute** (`1000:838`);
   - daily bills (`0700:547`);
