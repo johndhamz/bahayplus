@@ -1,0 +1,30 @@
+# Files that must never be uploaded to Vercel. Defense in depth: the primary control is
+# `npm run deploy:preflight` (see docs/deployment/staging-and-production.md).
+# Patterns without a leading slash match at any depth, so nested files are covered.
+
+# Environment and credential files
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.local
+.npmrc
+.netrc
+
+# Supabase CLI state (project ref, pooler URL)
+supabase/.temp
+supabase/.branches
+
+# Test and build output
+test-results
+playwright-report
+blob-report
+tests/e2e/.auth
+/coverage
+.next
+node_modules
+*.tsbuildinfo
+.DS_Store

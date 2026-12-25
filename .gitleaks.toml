@@ -1,0 +1,9 @@
+# Secret scanning rules: the gitleaks defaults, plus narrow allowances for public test vectors.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6238 Appendix B public TOTP test vector"
+condition = "AND"
+paths = ['''^tests/unit/support/totp\.test\.ts$''']
+regexes = ['''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''']
