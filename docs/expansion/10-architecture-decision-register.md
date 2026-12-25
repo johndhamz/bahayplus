@@ -1,0 +1,64 @@
+# 10 · Architecture Decision Register (expansion)
+
+| Status   | Meaning                                                   |
+| -------- | --------------------------------------------------------- |
+| Proposed | Recommended by discovery, awaiting product-owner approval |
+| Open     | Needs a product-owner decision                            |
+| Blocked  | Needs an external or legal input                          |
+
+This register continues the decision log in `docs/architecture/09-risks-and-decisions.md`, whose decision IDs start with `D-`. Expansion decisions use the `ADR-X` prefix to avoid collisions.
+
+## Architecture decisions
+
+| ID     | Decision                                                                                                                                                                | Status   | Alternatives rejected                                                     | Rationale                                                                                                                                                                                             |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADR-01 | Waste and parcels are **service categories inside Bahay+**, using the existing marketplace, booking and work-order chain. They are not standalone apps or microservices | Proposed | Separate apps or services (E); a generic order engine (D)                 | Reuses identity, RLS, trust, notifications and evidence. Respects the constraints. Doc 03, §4                                                                                                         |
+| ADR-02 | Extension through **typed side tables keyed by booking**: `booking_fulfillments`, per-kind details, `fulfillment_stops`, `fulfillment_events`                           | Proposed | Columns on `bookings` (A); a JSONB `details` column (B)                   | Database-level constraints, separate PII policies, zero impact on existing categories                                                                                                                 |
+| ADR-03 | Quote-stage details live in `request_fulfillment_drafts` and are copied into the booking on acceptance                                                                  | Proposed | Re-enter details after acceptance; link to the request instead of copying | The booking is the immutable record of what was agreed, as the quotation is. Open sub-question: typed columns or validated `jsonb` for the draft (recommend `jsonb` + Zod, because it is short-lived) |
+| ADR-04 | **No new booking or work-order statuses.** Stop-level progress is recorded as append-only events                                                                        | Proposed | Add statuses such as `picked_up` and `in_transit` to `bookings`           | Avoids changing the existing state machines, the TS mirror (`modules/bookings/domain/lifecycle.ts`) and all UIs. Events give a chain of custody                                                       |
+| ADR-05 | Fix pre-existing assignment semantics: completion sets `ended_at`, releasing the worker's time window and PII access, while keeping job history                         | Open     | Leave as is                                                               | Needed for multi-job days and recipient privacy. **It changes existing worker behavior, so PO sign-off is needed**                                                                                    |
+| ADR-06 | Evidence is immutable after completion or once referenced; SHA-256 is recorded                                                                                          | Proposed | Soft delete only                                                          | Disputes need trustworthy evidence. Fixes F-1                                                                                                                                                         |
+| ADR-07 | Stop addresses are **snapshots**, and reads go only through a status-gated definer function                                                                             | Proposed | Reference properties only; direct RLS select                              | Custody history must not change. Mirrors `booking_location()`                                                                                                                                         |
+| ADR-08 | Recurring collection **generates ordinary bookings** 14 days ahead, using idempotent keys                                                                               | Proposed | A recurring booking entity with exceptions                                | Every downstream feature works unchanged. Proven pattern from bill generation                                                                                                                         |
+| ADR-09 | Route batching is deferred                                                                                                                                              | Proposed | Relax `num_nonnulls` and the overlap exclusion now                        | High risk to existing invariants; no evidence of MVP need                                                                                                                                             |
+| ADR-10 | Pricing: existing pricing models + **locality zone bands**; no distance pricing until Q6 is decided                                                                     | Proposed | Geocoding now                                                             | No maps vendor has been chosen                                                                                                                                                                        |
+| ADR-11 | Proof of delivery: a hashed code relayed by the sender, **or** name + signature + photo                                                                                 | Proposed | Photo only; SMS OTP                                                       | Works without an SMS vendor; SMS later through the existing port                                                                                                                                      |
+| ADR-12 | External integrations (courier, geocoding, SMS, location) are ports with sandboxes and stay disabled                                                                    | Proposed | Direct vendor coupling                                                    | Same posture as payments                                                                                                                                                                              |
+
+## Product-owner decisions
+
+| ID    | Question                                                                                                                             | Recommendation                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| PO-1  | Approve adding waste and parcels to the approved domain list (`docs/README.md:28-30`)?                                               | Yes, staged as in doc 09                                               |
+| PO-2  | New divisions `waste` and `logistics`, or subcategories under `home`?                                                                | New divisions, for discoverability and per-division verification rules |
+| PO-3  | Initial category list. Waste: hauling, bulky, debris, recyclables. Parcel: door-to-door, pickup, branch drop-off, returns, documents | As listed                                                              |
+| PO-4  | Recurring collection: scheduling only, with off-platform payment per occurrence? (Recurring payments are out of scope today)         | Yes                                                                    |
+| PO-5  | Hazardous and e-waste: exclude at launch?                                                                                            | Yes, exclude                                                           |
+| PO-6  | Declared-value cap for parcels                                                                                                       | ₱5,000, pending legal and insurance input                              |
+| PO-7  | Failed-delivery attempts before return to sender; who pays for the return                                                            | 2 attempts; return cost only through a new accepted quotation          |
+| PO-8  | Retention period for recipient name and phone                                                                                        | 90 days after closure                                                  |
+| PO-9  | Cash on delivery                                                                                                                     | Not at launch (blocked)                                                |
+| PO-10 | Email delivery frequency: Vercel Pro (per-minute cron) or pg_net + pg_cron                                                           | pg_net + pg_cron (no plan change; fewer vendors)                       |
+| PO-11 | Approve the Phase 0 behavior changes (F-1, F-2, F-3)                                                                                 | Yes                                                                    |
+| PO-12 | Approve updating the stale docs (D1–D6)                                                                                              | Yes                                                                    |
+
+## Legal and regulatory questions (independent verification required)
+
+| ID  | Question                                                                                                                                                   | Blocks               |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| L-1 | Under RA 9003 and LGU ordinances, do private household-waste haulers need an LGU permit, franchise or accreditation? What does the platform need to check? | Waste launch         |
+| L-2 | Approved disposal sites and the platform's exposure to illegal dumping by listed providers                                                                 | Waste launch         |
+| L-3 | Courier or messengerial registration (DICT postal regulation, DTI, LGU) for listed parcel providers                                                        | Parcel launch        |
+| L-4 | Common-carrier status and liability (Civil Code Art. 1732+); enforceability of declared-value caps; insurance                                              | Parcel launch, ToS   |
+| L-5 | RA 10173 lawful basis, notice and retention for non-user recipient data; NPC registration (existing Q9)                                                    | Parcel launch        |
+| L-6 | Hazardous-waste regime (RA 6969, DAO 2013-22): confirm that the exclusions keep the platform outside it                                                    | Waste launch         |
+| L-7 | Prohibited-items list alignment (RA 9165, RA 10591, dangerous goods)                                                                                       | Parcel launch        |
+| L-8 | Vehicle and rider rules (LTO, LTFRB, LGU truck bans, motorcycle delivery)                                                                                  | Both                 |
+| L-9 | Relevance of RA 11898 (EPR) and RA 11967 (Internet Transactions Act)                                                                                       | Recyclables, returns |
+
+## Open technical questions
+
+1. Is `jsonb` + Zod acceptable for `request_fulfillment_drafts` (ADR-03)? Or should drafts be typed, like the final tables?
+2. Should the delivery code be shown to the household only, or also emailed to the household?
+3. Feature-flag mechanism: `platform_settings` (needs its key check widened, [V] `1100:753-755`) or an env variable?
+4. Is the staging redeploy from `0208c1480c9e` to HEAD expected to be safe? HEAD added SQL scripts only [A].

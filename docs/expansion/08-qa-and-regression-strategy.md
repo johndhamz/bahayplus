@@ -1,0 +1,131 @@
+# 08 · QA and Regression Strategy
+
+**Principle:** every new rule is enforced in SQL and tested at the lowest layer that can prove it.
+
+| Layer           | What it proves                                | Tooling                 |
+| --------------- | --------------------------------------------- | ----------------------- |
+| pgTAP           | Structure and grants                          | pgTAP                   |
+| Vitest security | Behavior across tenants                       | Vitest                  |
+| Vitest unit     | Pure transition tables mirrored in TypeScript | Vitest                  |
+| Playwright      | User journeys                                 | Playwright, 5 viewports |
+
+All of this reuses the existing harness [V]:
+
+- `tests/support/supabase.ts:33-57` (`createTestUser`, `cleanupTestUsers`);
+- `tests/support/marketplace.ts:5-54` (`createListedProvider`, `futureSlot`);
+- the `tests/e2e/support/auth.ts` seeded demo accounts;
+- CI jobs in `.github/workflows/ci.yml`.
+
+## 1. Fixtures to add
+
+- **`createListedProvider` extension:**
+  - an option for category slug (a waste or logistics category);
+  - verification items (adds `lgu_hauler_permit` and similar);
+  - waste capabilities;
+  - a disposal facility.
+- **`createFulfillmentBooking(kind, stops)`:** creates a confirmed booking, a work order and an assigned worker.
+- **Second-org and second-household helpers:** already exist in `tests/security/tenancy.test.ts` patterns. Reuse them.
+- **Seed (`supabase/seed.sql`):** one demo hauler and one demo courier provider, with labelled sample data only. Staging uses `scripts/staging/sample-providers.sql`, which is extended the same way.
+
+## 2. pgTAP (new file `supabase/tests/05_fulfillment.test.sql`)
+
+| ID    | Assertion                                                                                                                                            |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PG-01 | Every new table has RLS and a policy. This is covered by `00`, but list the tables explicitly here too                                               |
+| PG-02 | `fulfillment_stops` has **no** `select`, `insert`, `update` or `delete` grant to `authenticated` or `anon`. `delivery_code_hash` has no column grant |
+| PG-03 | No write grants on any new table for `authenticated`. New definer functions pin `search_path` and are not executable by `anon`                       |
+| PG-04 | `fulfillment_events` and `booking_events` have `%immutable%` triggers. Extend the `03_security_hardening` list (closes F-4)                          |
+| PG-05 | Widened checks accept the new values **and still accept every old value**: division, file entity type, verification item type                        |
+| PG-06 | The exclusion constraint on `work_order_assignments` exists and is `where (active and ended_at is null)`                                             |
+| PG-07 | Money columns are PHP-only; `declared_value_centavos` ≥ 0                                                                                            |
+| PG-08 | **The service tables now get pgTAP coverage too:** bookings, work_orders, quotations write-revocation. This closes the gap noted in doc 01, §1.9     |
+
+## 3. Security suite (new file `tests/security/fulfillment.test.ts`, plus extensions)
+
+| ID     | Scenario                                                                                                                      | Expected                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| SEC-01 | Household B reads A's fulfillment, details, stops (through the function) and events                                           | 0 rows / `not_found`                                                       |
+| SEC-02 | Provider Y reads X's fulfillment data; Y's worker records an event on X's stop                                                | 0 rows / `not_found`                                                       |
+| SEC-03 | Provider X reads stops of a **requested** booking or quote draft                                                              | Locality only; no street address or contact                                |
+| SEC-04 | The assigned worker reads the recipient phone before and after completion                                                     | Visible, then hidden                                                       |
+| SEC-05 | A client attempts a direct `update` or `insert` on new tables; illegal event sequences such as `delivered` before `picked_up` | Permission denied / `invalid_transition`                                   |
+| SEC-06 | An unassigned worker of the same org; a previously assigned (reassigned) worker                                               | `not_found`                                                                |
+| SEC-07 | The worker deletes an evidence file after completion; the dispatcher deletes a file referenced by an event                    | Denied. Deleting before completion is still allowed for unreferenced files |
+| SEC-08 | `delivered` without a code or signature; with a wrong code                                                                    | `evidence_required` / `invalid_code`                                       |
+| SEC-09 | 6 wrong codes                                                                                                                 | Locked after 5; each attempt recorded                                      |
+| SEC-10 | The same idempotency key twice, including concurrently with `Promise.all`, as the existing double-booking tests do            | One booking                                                                |
+| SEC-11 | Concurrent events on one stop; a replayed event key                                                                           | Serialized; the replay is a no-op                                          |
+| SEC-12 | A provider without `lgu_hauler_permit` lists a waste service; an expired verification                                         | Not listed / `not_found` on booking                                        |
+| SEC-13 | Rapid booking and cancel loop                                                                                                 | Rate-limited after N                                                       |
+| SEC-14 | The provider changes a sent or accepted quotation for a waste job                                                             | `quotation_locked` (existing)                                              |
+| SEC-15 | A signed URL for evidence is requested by another household or a worker on another job                                        | Denied                                                                     |
+| SEC-16 | Platform support reads stops of an undisputed booking, then of a disputed one                                                 | Denied; allowed and audited                                                |
+| SEC-17 | The work order completes with an open stop; completes with all stops terminal and the evidence present                        | `stops_incomplete`; succeeds                                               |
+| SEC-18 | Waste debris job completes without disposal evidence                                                                          | `evidence_required`                                                        |
+
+**Regression additions to existing files:**
+
+- **`transactions.test.ts`:**
+  - `decide_quotation` without a draft produces the identical booking row;
+  - `request_booking` is unchanged.
+- **`operations.test.ts`:**
+  - non-fulfillment work-order completion is unchanged;
+  - the worker can be assigned to a job overlapping a **completed** one (F-3);
+  - the worker keeps the job in history but loses the address after completion (F-2; **behavior change, needs PO sign-off, ADR-05**).
+- **`registry.test.ts`:** file delete rules for registry entities are unchanged.
+
+## 4. Integration
+
+| ID     | Scenario                                                                                                                                             |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| INT-01 | `request_fulfillment_booking` transactionality: a failure in stop validation leaves no booking or fulfillment rows behind                            |
+| INT-02 | Phase 2 generator: running twice for the same horizon creates no duplicates; a paused schedule creates nothing; a full provider leads to `requested` |
+| INT-03 | A fulfillment event creates one notification per recipient with a dedupe key; a retry after an adapter failure is recorded in delivery attempts      |
+| INT-04 | Orphan-upload cleanup removes only unregistered objects older than the threshold                                                                     |
+| INT-05 | The PII redaction job nulls contacts and street addresses on closed bookings older than N days; localities are kept; open bookings are untouched     |
+
+## 5. Unit (Vitest)
+
+- **UNIT-01:** `modules/fulfillment/domain/transitions.ts`. The stop and event transition table mirrors SQL, following the pattern of `modules/bookings/domain/lifecycle.ts`. A table-driven test covers every (role, status, kind).
+- **UNIT-02:** evidence requirements per kind.
+- **UNIT-03:** zone-band pricing helper (barangay, city, adjacent, province).
+- **UNIT-04:** Zod contracts in `packages/validation/src/fulfillment/*`:
+  - Philippine address bounds and postal code;
+  - phone regex;
+  - declared-value cap;
+  - bulky dimensions required.
+- **UNIT-05:** the recurrence rule produces the expected dates in `TZ=Asia/Manila` and UTC. CI already runs unit tests in both time zones [V].
+
+## 6. Playwright E2E (new specs, tagged `@fulfillment`)
+
+| ID     | Journey                                                                                                                                                                        | Viewports                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| E2E-01 | Household books a waste pickup (Book Now) → provider confirms → dispatcher assigns → worker en route → collected (photo) → completes → household confirms → review             | mobile + desktop                     |
+| E2E-02 | Bulky waste quote flow: request with photos → provider quotation → accept → debris job requires disposal ticket                                                                | desktop                              |
+| E2E-03 | Restricted-item attestation is required; the worker refuses an item with a photo                                                                                               | mobile                               |
+| E2E-04 | Parcel door-to-door: two stops → pickup proof → delivery with code → completion                                                                                                | mobile (worker), desktop (household) |
+| E2E-05 | Failed attempt ×2 → return to sender → completion                                                                                                                              | mobile                               |
+| E2E-06 | Branch drop-off: receipt photo plus tracking reference                                                                                                                         | mobile                               |
+| E2E-07 | Poor network: the worker records an event with the network offline (Playwright `context.setOffline`) → sees retry → back online → one event recorded                           | mobile                               |
+| E2E-08 | Accessibility: axe on the new request and worker screens; keyboard-only request form; target size. Reuse `tests/e2e/accessibility.spec.ts` and `keyboard-a11y.spec.ts` helpers | all                                  |
+
+Use the existing per-viewport `test.skip(project !== …)` pattern to control run time. Add the `@smoke` tag to E2E-01 only.
+
+## 7. Regression gates (must stay green, unchanged)
+
+- **Existing suites:**
+  - all 20 unit files;
+  - 5 pgTAP files;
+  - 12 integration and security files;
+  - 14 E2E specs;
+  - performance budgets.
+- **Mobile budget:** cold landing ≤ the current budget (`tests/performance/mobile-budgets.spec.ts`). The new UI must be route-split, so the landing JavaScript does not grow.
+- **CI jobs:** `npm run lint` with 0 warnings, typecheck, `db lint` after replaying all migrations from scratch, and the bundle secret scan.
+- **Flakiness (pre-existing):** `tests/e2e/auth.spec.ts:104` failed on 2026-12-15 even after retry. [R] Stabilize it in Phase 0, so that new red builds are attributable.
+
+## 8. Manual QA (not automatable)
+
+- **Device test:** a real Android mid-range device on mobile data, covering camera capture, HEIC upload and the signature pad.
+- **Screen readers:** TalkBack and VoiceOver pass on the new flows. The launch report already lists the screen-reader pass as pending.
+- **Copy review:** restricted-items and liability text, after legal review.
+- **Field pilot:** 1 hauler and 1 courier provider, with a handful of households, on staging.

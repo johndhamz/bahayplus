@@ -1,0 +1,106 @@
+# 09 · Phased Implementation Plan
+
+**Nothing in this plan starts without explicit product-owner approval.** Each phase:
+
+- ends with green CI (all existing gates plus the new tests);
+- is deployed to staging and smoke-tested;
+- is demoed.
+
+There are no estimates in days. Sizes are relative: S, M or L.
+
+## Phase 0: Readiness and pre-existing fixes (S–M)
+
+**Goal:** a safe base. This phase adds no new features.
+
+1. Move the repo out of iCloud, or re-clone it (doc 01, §1.3).
+2. Update the stale docs (D1–D6, doc 01, §2). This needs PO approval to edit the launch report.
+3. Stabilize the flaky E2E test (`tests/e2e/auth.spec.ts:104`).
+4. Fix the evidence and assignment findings (doc 07, §4):
+   - **F-1:** evidence delete lock;
+   - **F-2:** worker address access after completion (needs PO sign-off, ADR-05);
+   - **F-3:** release the worker window on completion;
+   - **F-4:** `booking_events` immutability trigger, plus pgTAP;
+   - **PG-08:** pgTAP for the service tables.
+5. **S-04:** orphan-upload cleanup job.
+6. **Per-minute email delivery on staging:** pg_net + pg_cron, or Vercel Pro (PO-10).
+7. **Keep staging awake:** an uptime monitor on `/api/health`. The staging Supabase project was paused on 2026-12-25.
+
+**Exit:**
+
+- all existing tests pass;
+- the new pgTAP and security tests for F-1 through F-4 pass;
+- staging is redeployed at HEAD.
+
+## Phase 1: Shared fulfillment foundation (M)
+
+**Goal:** the shared fulfillment plumbing, not yet exposed to users.
+
+1. **Migration `fulfillment_foundation`:**
+   - `booking_fulfillments`, `fulfillment_stops`, `fulfillment_events`, `request_fulfillment_drafts`;
+   - `files.sha256`, the `fulfillment_stop` entity type;
+   - `booking_stops()`, `record_fulfillment_event()`, `request_fulfillment_booking()`;
+   - guarded `decide_quotation` and `update_work_order_status`;
+   - the notification trigger.
+2. **Code:** `modules/fulfillment` (domain and application), `packages/validation/src/fulfillment`.
+3. **Tests:** PG-01 to PG-07, SEC-01 to SEC-11, SEC-15 to SEC-17, INT-01, INT-03, UNIT-01, UNIT-02, UNIT-04.
+4. **Feature flag:** in `platform_settings`, or an env flag such as `ENABLE_FULFILLMENT`, default off.
+
+**Exit:**
+
+- the regression additions in doc 08, §3 pass;
+- no UI is reachable yet.
+
+## Phase 2: Waste MVP, W1–W5 (M)
+
+**Depends on:** PO-1 (scope), PO-2 (divisions) and PO-3 (category list) approved; L-1 and L-2 legal answers received, or an explicit decision to launch on staging only.
+
+1. **Catalog:**
+   - the `waste` division or `home` subcategories;
+   - categories;
+   - verification item types;
+   - `category_verification_requirements`.
+2. **Data:** `waste_job_details`, `provider_waste_capabilities`, `disposal_facilities`; admin review of facilities.
+3. **UI, household:** a request step in `/app/h/[householdId]/services` (class, volume, photos, attestation) and a timeline on the booking page.
+4. **UI, provider:** a capabilities and facilities page under `/provider/o/[orgId]/services` or `/profile`.
+5. **UI, worker:** stop panel, collection and disposal evidence in `/worker/jobs/[workOrderId]`.
+6. **Tests:** SEC-12, SEC-18, E2E-01, E2E-02, E2E-03, E2E-08.
+7. **Pilot** on staging with labelled sample providers (`scripts/staging/`).
+
+## Phase 3: Parcel MVP, P1–P5 (M–L)
+
+**Depends on:** PO-6 (declared-value cap), PO-7 (attempt policy), PO-8 (retention), and L-3 to L-5 (courier registration, carrier liability, recipient data).
+
+1. `parcel_job_details`; the delivery code; zone-band pricing.
+2. **UI, household:** a two-stop request with a recipient, plus a code display.
+3. **UI, worker:** a pickup and delivery step-through with photo, code or signature, failed attempt and return to sender; a branch drop-off receipt.
+4. **Redaction job.**
+5. **Rate limits:** booking and cancel rate limits, plus admin abuse counts (B10).
+6. **Tests:** SEC-03, SEC-04, SEC-08, SEC-09, SEC-13, SEC-16, INT-05, E2E-04 to E2E-07.
+
+## Phase 4: Recurring collection, W6 (M)
+
+**Depends on:** PO-4 (recurring scope and payment stance).
+
+`service_schedules`, the generator, and a manage-schedule UI (pause, skip an occurrence, end). Tests: INT-02, UNIT-05.
+
+## Deferred (each needs its own approval)
+
+- Route batching (W7, P6).
+- Live GPS.
+- An offline event queue (beyond idempotent retry).
+- A public recipient tracking link.
+- Courier API (`CourierPort`).
+- Maps and distance pricing (Q6).
+- SMS to recipients (Q2).
+- COD (BLOCKED).
+- Hazardous waste (BLOCKED).
+- Hakot+ and Hatid+ as standalone apps (out of scope).
+
+## Sequencing rationale
+
+| Step       | Why it comes there                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Phase 0    | It fixes trust properties, evidence immutability and PII release, that both features rely on. Doing it first keeps those behavior changes separate from new features in review |
+| Waste      | It ships before parcels because it fits the existing single-property model, so stops are trivial, and its legal questions are mostly LGU-level                                 |
+| Parcels    | They introduce non-user PII and liability, so they need more decisions                                                                                                         |
+| Recurrence | It is last: it multiplies every flow's volume, so the one-off flows should be proven first                                                                                     |
