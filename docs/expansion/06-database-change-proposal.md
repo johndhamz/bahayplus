@@ -149,6 +149,19 @@ client_recorded_at timestamptz null; created_at timestamptz not null default now
 - **`delivery_codes`:** reissue sets `revoked_at` and keeps `failed_attempts` / `locked_at`; reissue limits are counted over all codes of the booking.
 - **Gated existing functions (R-10):** feature-state checks in `transition_booking`, `reschedule_booking`, `create_work_order`, `assign_work_order` and `update_work_order_status` apply **only** to bookings with a `booking_fulfillments` row.
 
+### 2.10 Additions from the independent review (doc 13)
+
+- **Feature state value:** an object `{state, since, released_at}` with four states (`disabled` initial). This supersedes the string value in §2.9. Fifth permission: `platform.features.release`.
+- **Classification (REV-01):** `private.fulfillment_kind(category_id)` from `service_categories.division`.
+  - Guarded `create or replace` of `request_booking` and `create_service_request` so they refuse fulfillment kinds (`use_fulfillment_flow`), and of `create_service_request` to check that the service belongs to the organization (F-6).
+  - A deferred constraint trigger on `bookings`: a fulfillment-kind booking must have a `booking_fulfillments` row at commit.
+  - A `before insert or update` trigger on `provider_services`: category and activation rules. The table is directly writable, [V] `0800:455-456`.
+  - Existing functions are gated by kind, not by the presence of a fulfillment row.
+- **Stops (REV-02):** `private.advance_stop()` with a fixed transition table; a trigger refusing status changes on terminal stops; a check tying `verification_method` to `delivered`; per-operation idempotency keys (`fulfillment_operation_keys (stop_id, request_key) unique`); exception status `superseded`; `delivery_codes.owner` with a partial unique index (one active code per stop).
+- **Quotations (PO-20, PO-21):** `quotations.expires_at timestamptz` (generated; used for fulfillment quotations pending PO-26) and `quotations.draft_material_hash text null`; `request_fulfillment_drafts.material_hash text`; `private.material_hash(jsonb)`.
+- **Recurring (PO-19):** generator skip records; no backfill. **The catch-up behavior of `generate_bills_for_account` ([V] `0700:399-401`) is explicitly not inherited.**
+- **No settlement objects** are added for exception deliveries (REV-03, deferred).
+
 ### 2.7 Waste provider data
 
 ```

@@ -12,7 +12,7 @@
 All of this reuses the existing harness [V]:
 
 - `tests/support/supabase.ts:33-57` (`createTestUser`, `cleanupTestUsers`);
-- `tests/support/marketplace.ts:5-54` (`createListedProvider`, `futureSlot`);
+- `tests/support/marketplace.ts:5-60` (`createListedProvider`, `futureSlot`);
 - the `tests/e2e/support/auth.ts` seeded demo accounts;
 - CI jobs in `.github/workflows/ci.yml`.
 
@@ -72,6 +72,10 @@ All of this reuses the existing harness [V]:
 | SEC-25 | Exceptions: approval sets `verification_method = 'exception_approved'`, notifies the household, allows a dispute within 14 days; exception rows can't be changed outside definer functions; events are append-only                                                                                                                                        |
 | SEC-26 | `DELIVERY_CODE_KEY` missing or short → code issue and verification refuse (`delivery_code_unavailable`) and parcel creation is unavailable; a code from another key version outside the rotation window fails                                                                                                                                             |
 | SEC-27 | (Phase 3b) Scanner simulation: an automated GET of the recipient URL consumes nothing and issues no code                                                                                                                                                                                                                                                  |
+| SEC-28 | (Phase 3b) Recipient link: fragment stripped from history after load; nonce CSP with no `'unsafe-inline'` on `/r`; household revocation and "take back code" work; expiry returns a uniform 404                                                                                                                                                           |
+| SEC-29 | Legacy `request_booking` and `create_service_request` called directly for a waste or logistics category → `use_fulfillment_flow`; no booking without a fulfillment row can commit; a foreign-org service in a request → refused (F-6)                                                                                                                     |
+| SEC-30 | Direct `provider_services` insert, activation or category change into a fulfillment category in each feature state; category change with existing bookings → refused                                                                                                                                                                                      |
+| SEC-31 | Feature states with `disabled`: the four-state action matrix (doc 13, §2.3) and transition matrix (§2.5) per role; support can read states but not reasons; first release is super admin only                                                                                                                                                             |
 
 **Regression additions to existing files:**
 
@@ -142,3 +146,7 @@ Use the existing per-viewport `test.skip(project !== …)` pattern to control ru
 - **Screen readers:** TalkBack and VoiceOver pass on the new flows. The launch report already lists the screen-reader pass as pending.
 - **Copy review:** restricted-items and liability text, after legal review.
 - **Field pilot:** 1 hauler and 1 courier provider, with a handful of households, on staging.
+
+## Concurrency tests (independent review)
+
+CONC-01 to CONC-10 are defined in doc 13, §8.2, and the regression coverage for every modified legacy function in doc 13, §8.1. They run in the integration suite against local Supabase with two connections and an explicit barrier.

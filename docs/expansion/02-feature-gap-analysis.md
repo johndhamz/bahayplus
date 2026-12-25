@@ -64,7 +64,7 @@
 
 | #   | Capability                                                    | Class            | Evidence                                                                                                 | Notes                                            |
 | --- | ------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| D1  | Private bucket, path-bound policies, magic bytes, signed URLs | EXISTS           | `0600:394-426`; `0900:1361-1379`; `modules/files/application/files.ts:16,68-131`                         |                                                  |
+| D1  | Private bucket, path-bound policies, magic bytes, signed URLs | EXISTS           | `0600:394-426`; `0900:1361-1379`; `modules/files/application/files.ts:15,68-131`                         |                                                  |
 | D2  | File entity for stops and events                              | EXTEND           | entity-type check `0900:1262-1264`; `check_file_entity` `0900:1334-1359`; storage path check `0900:1373` | Add `fulfillment_stop`                           |
 | D3  | Evidence immutability                                         | EXTEND (fix)     | F-1: `files_delete` `0900:1332`; no status check `0900:1290-1294`                                        | Block delete after completion or once referenced |
 | D4  | Evidence integrity metadata (hash, capture time)              | NEW              | `files` has no hash column (`0600:250-266`)                                                              | SHA-256 recorded at registration                 |

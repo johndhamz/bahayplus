@@ -229,7 +229,7 @@ This needs explicit PO approval. Without it, a household that never opens the ap
   - Revocable by the household.
   - One active link per stop.
 - **Access:**
-  - Served by a **Next.js route handler that uses the service role after validating the token server-side.** It is **not** an anon RPC, so the existing "anon can execute no definer function" invariant ([V] pgTAP `00_rls_coverage:35-41`, `03:6-11`) still holds.
+  - Served by a **Next.js route handler that uses the service role after validating the token server-side.** It is **not** an anon RPC, so the existing "anon can execute no definer function" invariant ([V] pgTAP `00_rls_coverage:35-41`, `00_rls_coverage:33-39` (definer functions; `03:6-11` covers anon policies)) still holds.
   - The page shows **only**: the delivery code (freshly issued for the recipient, so the household's code is revoked), the provider's business name, the worker's first name, the delivery window and the parcel description.
   - It shows no addresses, household names or other booking data.
 - **Edge protection:**

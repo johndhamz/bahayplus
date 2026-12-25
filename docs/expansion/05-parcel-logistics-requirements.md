@@ -38,7 +38,7 @@ These fields map to proposed tables `parcel_job_details` and `fulfillment_stops`
   - either a household property, referenced by ID, which uses the existing privacy model;
   - or an ad-hoc address snapshot with these fields: address line, barangay, city or municipality, province, postal code, optional coordinates, and notes.
 
-  The validation rules mirror `properties` ([V] `households.sql:70-91`: Philippine bounding box `:80-81`, 4-digit postal code `:79`).
+  The validation rules mirror `properties` ([V] `households.sql:70-91`: Philippine bounding box `:81-82`, 4-digit postal code `:79`).
 
 - **Destination stop:** the same structure as the pickup stop, or a courier branch (name, branch address, the courier's reference).
 - **Sender:** defaults to the requesting household member. The fields are a display name and a phone number.
@@ -188,3 +188,4 @@ Pricing reuses `provider_services.pricing_model` ([V] `marketplace_trust.sql:154
 9. Existing flows and test suites are unaffected.
 10. Parcel requests follow the doc 12, §2.3 feature-state matrix, and changing a draft after a quotation is sent requires re-quotation.
 11. If `DELIVERY_CODE_KEY` is missing, code issue and verification fail closed and new parcel requests are unavailable; started jobs can still be recovered (exception or return to sender).
+12. (Doc 13.) Code verification, exception approval, return to sender and cancellation are mutually exclusive: exactly one terminal outcome per stop, also under concurrent and duplicate requests. Parcel services can't be booked through the legacy booking paths. A provider with no second eligible member can't have exceptions approved, and onboarding says so.
