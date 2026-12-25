@@ -46,7 +46,7 @@ The column lists are indicative. All tables get `created_at`, `updated_at` and t
 booking_id uuid PK FK bookings(id) on delete cascade
 household_id uuid not null, organization_id uuid not null        -- denormalized for RLS, FK (booking_id, household_id) → bookings(id, household_id)  [V] key exists 0900:203
 kind text not null check (kind in ('waste','parcel'))
-delivery_code_hash text null                                       -- parcel only; bcrypt/sha256+salt; never selectable
+-- (delivery codes live in their own table, delivery_codes: see §2.8 and doc 11 §2.3)
 max_attempts smallint not null default 2 check (between 1 and 5)   -- PO-7
 attestation_at timestamptz not null, attestation_by uuid not null  -- restricted-items attestation
 ```
@@ -115,7 +115,30 @@ client_recorded_at timestamptz null; created_at timestamptz not null default now
 
 ### 2.6 `request_fulfillment_drafts` (1:1 with `service_requests`)
 
-This holds the same detail and stop payload before a quotation is accepted, as typed columns or as validated `jsonb` (**ADR-03**). It is copied into §2.1–2.4 by `decide_quotation` on acceptance. The provider sees only localities until then.
+**Approved 2026-12-26 (ADR-03):** `jsonb` validated by Zod, holding a discriminated and versioned payload.
+
+- **Payload limits:** at most 32 KiB, enforced with `octet_length(payload::text) <= 32768`.
+- **Status:** `draft`, `finalized`, `expired` or `abandoned`. A check constraint forces the payload to `{}` outside `draft`, so JSONB can never be authoritative for finalized data.
+- **Expiry:** at least the latest sent quotation's validity plus one day.
+- **On acceptance:** `decide_quotation` calls the shared SQL finalizer `private.materialize_fulfillment` **in the same transaction**. The finalizer is authoritative, because RPCs can be called directly and bypass any server-only Zod check.
+- **Provider access:** only the non-PII projection `fulfillment_draft_for_provider()`.
+- **Full design:** doc 11, §1.
+
+### 2.8 `delivery_codes` and feature-flag settings (approved 2026-12-26)
+
+- **`delivery_codes`** (ADR-11): one row per issue.
+  - Holds `code_hmac` (HMAC-SHA-256; the key is server-only and never stored in the database) and `key_version`.
+  - Lifecycle columns: issued, expires, consumed, revoked, failed attempts, locked.
+  - One active code per stop.
+  - **No grants to any API role.**
+  - Functions: `issue_delivery_code()` (household only) and verification inside `record_fulfillment_event()`.
+  - Design: doc 11, §2.3–2.4.
+- **`platform_settings`** (ADR-13):
+  - Additively widen the `key` check (`1100:753-755`). The three existing keys and rows are kept.
+  - Insert seven `feature.*` boolean keys with value `false` (`on conflict do nothing`).
+  - `create or replace admin_update_setting` adds boolean validation for `feature.*`. Authorization, MFA and audit logging are unchanged.
+  - New `private.feature_enabled(p_key)` (master AND key).
+  - Design: doc 11, §3.
 
 ### 2.7 Waste provider data
 
@@ -181,16 +204,17 @@ starts_on date, ends_on date null, status check ('active','paused','ended'), cre
 
 ## 7. RLS summary for new tables
 
-| Table                                                | SELECT                                                                                                                     | Write                     |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `booking_fulfillments`                               | household `services.view` · org `bookings.view` · assigned worker. The `delivery_code_hash` column has **no column grant** | functions only            |
-| `waste_job_details`, `parcel_job_details`            | same as the parent booking                                                                                                 | functions only            |
-| `fulfillment_stops`                                  | **no table grant**; reads only through `booking_stops()`. The policy exists (pgTAP requires one) but `select` is revoked   | functions only            |
-| `fulfillment_events`                                 | household `services.view` · org `bookings.view` · assigned worker · platform when disputed                                 | functions only; immutable |
-| `request_fulfillment_drafts`                         | household `services.view`; the provider gets localities only, through a function                                           | functions only            |
-| `provider_waste_capabilities`, `disposal_facilities` | public to `authenticated` for listed providers; full to org members                                                        | functions only            |
-| `category_verification_requirements`                 | `authenticated` read                                                                                                       | platform function         |
-| `service_schedules`                                  | household `services.view` · org `bookings.view`                                                                            | functions only            |
+| Table                                                | SELECT                                                                                                                   | Write                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| `booking_fulfillments`                               | household `services.view` · org `bookings.view` · assigned worker                                                        | functions only            |
+| `delivery_codes`                                     | **none**: no grants to `authenticated` or `anon`; the policy exists for pgTAP coverage only                              | functions only            |
+| `waste_job_details`, `parcel_job_details`            | same as the parent booking                                                                                               | functions only            |
+| `fulfillment_stops`                                  | **no table grant**; reads only through `booking_stops()`. The policy exists (pgTAP requires one) but `select` is revoked | functions only            |
+| `fulfillment_events`                                 | household `services.view` · org `bookings.view` · assigned worker · platform when disputed                               | functions only; immutable |
+| `request_fulfillment_drafts`                         | household `services.view`; the provider gets localities only, through a function                                         | functions only            |
+| `provider_waste_capabilities`, `disposal_facilities` | public to `authenticated` for listed providers; full to org members                                                      | functions only            |
+| `category_verification_requirements`                 | `authenticated` read                                                                                                     | platform function         |
+| `service_schedules`                                  | household `services.view` · org `bookings.view`                                                                          | functions only            |
 
 ## 8. Rollback posture
 

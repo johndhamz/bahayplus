@@ -79,7 +79,7 @@ Nothing existing is renamed, dropped or re-typed.
 ## 5. Recommended model (Option C)
 
 ```
-bookings (existing) ──1:1── booking_fulfillments(kind: waste|parcel, delivery_code_hash, attempt_policy…)
+bookings (existing) ──1:1── booking_fulfillments(kind: waste|parcel, attempt_policy…)   [delivery_codes per dropoff stop: doc 11 §2]
      │                          ├──1:1── waste_job_details   (classes[], volume_band, attestation_at, disposal_required…)
      │                          ├──1:1── parcel_job_details  (service_type, parcel_type, dims, weight_band, declared_value_centavos, attestation_at…)
      │                          ├──1:N── fulfillment_stops   (seq, role: pickup|dropoff|disposal|return, property_id XOR address snapshot, contact_name/phone, status)
@@ -103,8 +103,8 @@ There are two entry points, and both already exist:
 
    The existing `request_booking` is not modified.
 
-2. **Quote request** (`create_service_request`, `:461-495`). [R] It stores a `request_fulfillment_drafts` row next to the request. On `decide_quotation('accepted')` (`:583-630`), the drafts are copied into the new booking's fulfillment tables. This needs a **guarded addition** to `decide_quotation`:
-   - when a draft exists, copy it;
+2. **Quote request** (`create_service_request`, `:461-495`). It stores a `request_fulfillment_drafts` row next to the request: JSONB validated by Zod (**approved, ADR-03; design in doc 11, §1**). On `decide_quotation('accepted')` (`:583-630`), the shared SQL finalizer `private.materialize_fulfillment` turns the draft into the typed tables **in the same transaction** and clears the draft payload. Book Now uses the same finalizer, so there is one implementation. This needs a **guarded addition** to `decide_quotation`:
+   - when a draft exists, materialize it, and fail atomically with `draft_invalid` or `draft_expired`;
    - otherwise, do nothing.
 
    The function body is replaced with `create or replace`, which is not destructive, but it **is a behavior change to a core function**. It must have regression tests on the no-draft path.

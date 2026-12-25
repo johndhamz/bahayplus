@@ -24,6 +24,8 @@ There are no estimates in days. Sizes are relative: S, M or L.
 5. **S-04:** orphan-upload cleanup job.
 6. **Per-minute email delivery on staging:** pg_net + pg_cron, or Vercel Pro (PO-10).
 7. **Keep staging awake:** an uptime monitor on `/api/health`. The staging Supabase project was paused on 2026-12-25.
+8. **Safe CLI deploys:** add a `.vercelignore` (`.env*`, `!.env.example`, `supabase/.temp`, `supabase/.branches`), or connect the Vercel project to GitHub so merges deploy (doc 11, §4.2; T-31).
+9. **Staging redeploy of `f7d071b`:** conditions verified (ADR-15, doc 11, §4); record the result in doc 11, §4.4.
 
 **Exit:**
 
@@ -43,7 +45,22 @@ There are no estimates in days. Sizes are relative: S, M or L.
    - the notification trigger.
 2. **Code:** `modules/fulfillment` (domain and application), `packages/validation/src/fulfillment`.
 3. **Tests:** PG-01 to PG-07, SEC-01 to SEC-11, SEC-15 to SEC-17, INT-01, INT-03, UNIT-01, UNIT-02, UNIT-04.
-4. **Feature flag:** in `platform_settings`, or an env flag such as `ENABLE_FULFILLMENT`, default off.
+4. **Feature flags (approved, ADR-13; doc 11, §3):**
+   - additive `platform_settings` key widening;
+   - seven `feature.*` keys, all `false`;
+   - boolean validation in `admin_update_setting`;
+   - `private.feature_enabled()` at creation entry points only;
+   - `lib/config/features.ts`;
+   - the `FULFILLMENT_KILL_SWITCH` environment override;
+   - a new runbook, `docs/operations/feature-flags.md`.
+5. **Drafts (approved, ADR-03; doc 11, §1):**
+   - `request_fulfillment_drafts` (JSONB, 32 KiB, versioned);
+   - `save_fulfillment_draft`;
+   - `fulfillment_draft_for_provider`;
+   - the shared `materialize_fulfillment` finalizer;
+   - the expiry job;
+   - Zod discriminated, versioned schemas.
+6. **Tests:** also PG-09, SEC-19, SEC-20, SEC-22, INT-06, UNIT-06.
 
 **Exit:**
 
@@ -70,12 +87,22 @@ There are no estimates in days. Sizes are relative: S, M or L.
 
 **Depends on:** PO-6 (declared-value cap), PO-7 (attempt policy), PO-8 (retention), and L-3 to L-5 (courier registration, carrier liability, recipient data).
 
-1. `parcel_job_details`; the delivery code; zone-band pricing.
-2. **UI, household:** a two-stop request with a recipient, plus a code display.
+1. `parcel_job_details`; zone-band pricing.
+   - **Delivery codes (approved, ADR-11; doc 11, §2):** `delivery_codes`, `issue_delivery_code`, verification in `record_fulfillment_event`.
+   - **Server work:** a new `DELIVERY_CODE_KEY` server secret per environment, added to the bundle secret scan.
+2. **UI, household:** a two-stop request **to the household's own properties** (third-party recipients stay behind `feature.parcel.third_party_recipient`). In-app code display with reissue, never emailed.
 3. **UI, worker:** a pickup and delivery step-through with photo, code or signature, failed attempt and return to sender; a branch drop-off receipt.
 4. **Redaction job.**
 5. **Rate limits:** booking and cancel rate limits, plus admin abuse counts (B10).
-6. **Tests:** SEC-03, SEC-04, SEC-08, SEC-09, SEC-13, SEC-16, INT-05, E2E-04 to E2E-07.
+6. **Tests:** SEC-03, SEC-04, SEC-08, SEC-09, SEC-13, SEC-16, SEC-21, INT-05, E2E-04 to E2E-07.
+
+## Phase 3b: Third-party recipients (M), only if ADR-14 is approved (PO-16)
+
+1. The recipient access link (doc 11, §2.7, option B): route handler, hashed token, minimal page, rate limits.
+2. A dedicated security review, with threats T-30 and up.
+3. Vercel Firewall rules (the S-01 edge layer) as a prerequisite.
+4. Tests: SEC-23, plus E2E for the link.
+5. Only after that, turn on `feature.parcel.third_party_recipient` on staging.
 
 ## Phase 4: Recurring collection, W6 (M)
 

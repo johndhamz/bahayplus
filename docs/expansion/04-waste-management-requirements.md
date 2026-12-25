@@ -201,3 +201,5 @@ These are questions, not conclusions. Each needs independent legal verification 
 6. The household receives "crew on the way", "collected" and "completed" notifications.
 7. The household can confirm or dispute, and a dispute opens an admin case ([V] existing).
 8. Nothing changes for existing categories. The existing E2E suites and CI stay green.
+9. Waste requests and listings are refused while `feature.fulfillment.master` or `feature.waste.requests` / `feature.waste.provider_listing` is off (checked in SQL, server and UI). Turning them off never blocks progressing or completing existing waste bookings (ADR-13, doc 11, §3.5).
+10. Quote-stage details are saved as a versioned draft (partial validation). Acceptance materializes them atomically into the typed tables. An invalid or expired draft fails acceptance without side effects (ADR-03, doc 11, §1).

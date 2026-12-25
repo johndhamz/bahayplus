@@ -27,6 +27,8 @@
 | P7  | Inter-island / nationwide / international                                                                      | **DEFER**   | Courier partnership territory. International involves customs                                                                          |
 | P8  | Cash-on-delivery collection by the rider                                                                       | **BLOCKED** | The rider would handle money on behalf of a third party. [L] Payments are not live ([V] `docs/architecture/10-payments-and-wallet.md`) |
 
+> **Scope change, 2026-12-26 (C-7):** until ADR-14 (the recipient access link) is approved, P1 and P5 are limited to destinations that are the household's own properties. General delivery to third-party recipients is gated by `feature.parcel.third_party_recipient` (doc 11, §2.7).
+
 ## 2. Request data
 
 These fields map to proposed tables `parcel_job_details` and `fulfillment_stops` (doc 06).
@@ -76,13 +78,20 @@ The booking keeps its existing coarse states ([V] `requested`, `confirmed`, `in_
 
 **Completion rule [R]:** the work order can move to `completed` only when **every stop is terminal**. Terminal means `delivered`, `returned_to_sender` or `dropped_at_branch`, each with its required evidence. This is enforced in the database by extending `update_work_order_status` ([V] the current evidence gate is at `operations_portals.sql:574-577`), and it applies only to work orders that have stops.
 
-**Recipient verification [R]:**
+**Recipient verification (approved 2026-12-26, ADR-11; full design in doc 11, §2):**
 
-- **What it is:** a 4–6 digit delivery code, generated when the booking is confirmed and stored only as a hash.
-- **How it reaches the recipient:**
-  - The **sender** relays it to the recipient. This works with no SMS vendor.
-  - SMS delivery to the recipient becomes possible once an SMS vendor is chosen. [V] SMS is an interface only (launch report §4), and the vendor is decision Q2 (`docs/architecture/09-risks-and-decisions.md`).
-- **What it proves:** stronger proof than a photo alone. It also helps against the worker-impersonation and fake-delivery threats (doc 07).
+- **What it is:** a 6-digit code from a cryptographically secure generator.
+  - Stored only as an HMAC-SHA-256 with a server-only key.
+  - Bound to one stop and one issue.
+  - Single use, expiring, with 5 attempts before lockout.
+- **Where it appears:** **only in the requesting household's Bahay+ app.** It is never emailed by default; email notifications say only that the code is ready in Bahay+.
+- **"Show again" means reissue**, which invalidates the previous code.
+- **Who can't get it:** providers and workers can never retrieve it.
+- **Fallback:** name + signature + photo exists only as a dispatcher-authorized exception that the household then confirms (PO-13).
+- **Recipients who are not the household (C-7):** the in-app code can't reach them. Until a recipient access mechanism (ADR-14, doc 11 §2.7) is approved and built:
+  - `feature.parcel.third_party_recipient` stays off;
+  - `door_to_door` and `document` go only to the household's own properties.
+- **SMS to recipients:** remains future work (vendor Q2).
 
 ## 4. Privacy of addresses and contacts
 
@@ -168,7 +177,10 @@ Pricing reuses `provider_services.pricing_model` ([V] `marketplace_trust.sql:154
 1. A household can create a parcel request with two stops. One stop may be an ad-hoc address, and the request includes recipient details and an attestation.
 2. Before confirmation, a provider sees stop localities but no street addresses or recipient contacts. pgTAP and the security suite assert this.
 3. The assigned worker sees full stop details and the recipient phone number only while the work order is open.
-4. The worker cannot record `delivered` without a photo and either a valid delivery code or a recipient name and signature.
+4. The worker cannot record `delivered` without a photo and a valid, unexpired and unused delivery code. The only exception is the dispatcher-authorized `delivered_without_code`, which needs a photo, a name and a signature, and triggers the household's confirmation (PO-13).
+   4a. The code appears only in the household's app. It is absent from every email, notification, provider or worker read path and log. Providers and workers get no data back that includes the code or its hash (pgTAP and the security suite assert this).
+   4b. Five wrong codes lock the code. Reissuing invalidates the previous code. A consumed code cannot be reused. A code for one stop fails on any other.
+   4c. With `feature.parcel.third_party_recipient` off, a door-to-door or document request with a non-household destination is rejected.
 5. The work order cannot complete until all stops are terminal.
 6. Custody events are append-only. Neither side can update or delete them ([V] the precedent is `booking_events`, with update and delete revoked at `service_transactions.sql:227`).
 7. Evidence files are immutable after the event that references them is recorded.
