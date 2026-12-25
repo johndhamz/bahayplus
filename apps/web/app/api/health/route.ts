@@ -14,7 +14,7 @@ async function probe(url: string, apikey: string): Promise<"ok" | "down"> {
 
 /**
  * Liveness/readiness for uptime monitors. Uses only the public (publishable) key and returns no data
- * beyond component status and the deployed version.
+ * beyond component status and the build identity (commit, build time, environment, release).
  */
 export async function GET() {
   const env = publicEnv();
@@ -29,6 +29,12 @@ export async function GET() {
     {
       status: healthy ? "ok" : "degraded",
       version: process.env.NEXT_PUBLIC_APP_VERSION ?? "dev",
+      build: {
+        commit: process.env.NEXT_PUBLIC_APP_COMMIT ?? "",
+        builtAt: process.env.NEXT_PUBLIC_APP_BUILT_AT ?? "",
+        environment: process.env.NEXT_PUBLIC_APP_ENVIRONMENT ?? "",
+        release: process.env.NEXT_PUBLIC_APP_RELEASE ?? "",
+      },
       checks: { auth, database },
       time: new Date().toISOString(),
     },

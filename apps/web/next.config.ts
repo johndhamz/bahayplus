@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import rootPackage from "../../package.json";
+import { resolveBuildInfo } from "./lib/build/build-info";
 
 const isProd = process.env.NODE_ENV === "production";
 const supabaseOrigin = (() => {
@@ -38,37 +41,52 @@ const securityHeaders = [
   ...(isProd ? [{ key: "Content-Security-Policy", value: csp }] : []),
 ];
 
-const nextConfig: NextConfig = {
-  // Cache Components is deliberately off: nearly every page is per-user and authenticated.
-  // See docs/architecture/09-risks-and-decisions.md (D-08).
-  cacheComponents: false,
-  poweredByHeader: false,
-  env: {
-    // Drives service-worker cache invalidation: every deploy gets new cache names.
-    NEXT_PUBLIC_APP_VERSION:
-      process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? process.env.APP_VERSION ?? `build-${Date.now().toString(36)}`,
-  },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+/**
+ * The build identity is fixed at build time: a staging or production build without a full commit
+ * SHA fails here (no silent fallback). Other phases (dev, `next start`) only re-read the config, and
+ * the values below were already inlined, so they do not enforce it.
+ */
+export default function config(phase: string): NextConfig {
+  const buildInfo = resolveBuildInfo(process.env, {
+    now: new Date(),
+    packageVersion: rootPackage.version,
+    enforce: phase === PHASE_PRODUCTION_BUILD,
+  });
+  const nextConfig: NextConfig = {
+    // Cache Components is deliberately off: nearly every page is per-user and authenticated.
+    // See docs/architecture/09-risks-and-decisions.md (D-08).
+    cacheComponents: false,
+    poweredByHeader: false,
+    env: {
+      // Drives service-worker cache invalidation: every deploy gets new cache names.
+      NEXT_PUBLIC_APP_VERSION: buildInfo.commitShort,
+      // Build identity reported by /api/health.
+      NEXT_PUBLIC_APP_COMMIT: buildInfo.commit,
+      NEXT_PUBLIC_APP_BUILT_AT: buildInfo.builtAt,
+      NEXT_PUBLIC_APP_ENVIRONMENT: buildInfo.environment,
+      NEXT_PUBLIC_APP_RELEASE: buildInfo.version,
+    },
+    turbopack: {
+      rules: {
+        "*.css": {
+          loaders: ["@tailwindcss/turbopack"],
+          as: "*.css",
+        },
       },
     },
-  },
-  async headers() {
-    return [
-      { source: "/:path*", headers: securityHeaders },
-      {
-        source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
-          { key: "Service-Worker-Allowed", value: "/" },
-          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
-        ],
-      },
-    ];
-  },
-};
-
-export default nextConfig;
+    async headers() {
+      return [
+        { source: "/:path*", headers: securityHeaders },
+        {
+          source: "/sw.js",
+          headers: [
+            { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+            { key: "Service-Worker-Allowed", value: "/" },
+            { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          ],
+        },
+      ];
+    },
+  };
+  return nextConfig;
+}

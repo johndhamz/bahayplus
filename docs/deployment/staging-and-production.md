@@ -15,6 +15,38 @@
 3. The Vercel preview or staging deployment builds automatically. Check `https://staging…/api/health` for `{"status":"ok"}`.
 4. Manual smoke on a mid-range Android phone over mobile data: sign up, create a household, add a property and a bill, browse providers, book, open the calendar, switch to the provider portal and confirm the booking, then install the PWA.
 
+## Deploying safely
+
+These checks exist because deployments made from a working folder upload **every file in it**, including untracked local files. Design: `docs/expansion/13-independent-review-resolution.md` §6.
+
+**Preferred:** connect the Vercel project to GitHub, so each deployment is built from tracked files at a commit.
+
+**If you deploy with the Vercel CLI,** always deploy from a fresh clone and run the preflight first:
+
+```sh
+git clone https://github.com/johndhamz/bahayplus.git deploy && cd deploy
+git checkout <commit>
+cp -R <path-to>/.vercel .            # the project link only
+npm run deploy:preflight              # must print "Preflight passed."
+vercel deploy --prod
+npm run deploy:preflight -- --verify https://<deployment-url>
+```
+
+`npm run deploy:preflight` needs [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`) and stops the deploy unless all of these hold:
+
+1. The folder is a clean checkout: nothing modified, untracked or ignored except `.vercel/`.
+2. The commit is on a remote branch.
+3. Every file is tracked by git, and none matches the deny-list (`apps/web/lib/build/deploy-manifest.ts`): environment files at any depth, key and certificate files, Supabase CLI state, test output, build output.
+4. The secret scan finds nothing.
+
+The `--verify` form checks that the live `/api/health` reports the commit you deployed.
+
+Further layers:
+
+- **`.vercelignore`** excludes the same files from any upload. It is a backstop, not the main control.
+- **CI** scans the full git history for secrets on every push and pull request (`.gitleaks.toml` holds the allowances).
+- **Build identity:** a `staging` or `production` build fails unless it has a full commit SHA (`VERCEL_GIT_COMMIT_SHA`, or `APP_COMMIT_SHA` outside Vercel). `/api/health` reports `build.commit`, `build.builtAt`, `build.environment` and `build.release`.
+
 ## Production release
 
 Use the [production checklist](./production-checklist.md). Releases are promotions of a staging-verified commit:
