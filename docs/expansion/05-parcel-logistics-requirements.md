@@ -177,12 +177,14 @@ Pricing reuses `provider_services.pricing_model` ([V] `marketplace_trust.sql:154
 1. A household can create a parcel request with two stops. One stop may be an ad-hoc address, and the request includes recipient details and an attestation.
 2. Before confirmation, a provider sees stop localities but no street addresses or recipient contacts. pgTAP and the security suite assert this.
 3. The assigned worker sees full stop details and the recipient phone number only while the work order is open.
-4. The worker cannot record `delivered` without a photo and a valid, unexpired and unused delivery code. The only exception is the dispatcher-authorized `delivered_without_code`, which needs a photo, a name and a signature, and triggers the household's confirmation (PO-13).
+4. The worker cannot record `delivered` without a photo and a valid, unexpired and unused delivery code. The only exception is an approved delivery verification exception (ADR-16; doc 12, §4): requested by the assigned worker, approved by a different dispatcher of the same org, recorded as `verification_method = 'exception_approved'`, household notified and able to dispute. Original wording: the dispatcher-authorized `delivered_without_code`, which needs a photo, a name and a signature, and triggers the household's confirmation (PO-13).
    4a. The code appears only in the household's app. It is absent from every email, notification, provider or worker read path and log. Providers and workers get no data back that includes the code or its hash (pgTAP and the security suite assert this).
-   4b. Five wrong codes lock the code. Reissuing invalidates the previous code. A consumed code cannot be reused. A code for one stop fails on any other.
-   4c. With `feature.parcel.third_party_recipient` off, a door-to-door or document request with a non-household destination is rejected.
+   4b. Five wrong codes lock the code. "Generate new code" invalidates the previous code without resetting its failed attempts or lockout; reissues are limited per booking. A consumed code cannot be reused. A code for one stop fails on any other.
+   4c. Until Phase 3b passes its security gate (PO-16), with `feature.parcel.third_party_recipient` not `enabled`, a door-to-door or document request with a non-household destination is rejected.
 5. The work order cannot complete until all stops are terminal.
 6. Custody events are append-only. Neither side can update or delete them ([V] the precedent is `booking_events`, with update and delete revoked at `service_transactions.sql:227`).
 7. Evidence files are immutable after the event that references them is recorded.
 8. Recipient contacts are redacted after the retention period.
 9. Existing flows and test suites are unaffected.
+10. Parcel requests follow the doc 12, §2.3 feature-state matrix, and changing a draft after a quotation is sent requires re-quotation.
+11. If `DELIVERY_CODE_KEY` is missing, code issue and verification fail closed and new parcel requests are unavailable; started jobs can still be recovered (exception or return to sender).

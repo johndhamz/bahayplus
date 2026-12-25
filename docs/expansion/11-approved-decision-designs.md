@@ -1,6 +1,6 @@
 # 11 · Designs for the Approved Decisions (2026-12-26)
 
-**Status:** design for review. **Not implemented.** Feature implementation starts only after this revision is explicitly approved.
+**Status:** design for review. **Not implemented.** **Superseded in part by doc 12** (2026-12-26 decisions PO-13 to PO-16); where they differ, doc 12 wins. Feature implementation starts only after this revision is explicitly approved.
 
 The product owner approved four decisions on 2026-12-26:
 
@@ -169,7 +169,7 @@ delivery_codes
    - enforces at most 5 issues per booking per 24 h.
 5. The plaintext code is returned **once**, in the action response, rendered with `Cache-Control: no-store`, and never logged.
 
-**"Show again" means reissue.** Only a keyed hash is stored, so the code can't be displayed a second time. Reissuing invalidates the old code. This is how "secure display or reissuance" is met.
+**Superseded (doc 12 §4.6):** the action is now called **"Generate new code"**, and reissuing keeps all failed-attempt and lockout history. Original text: **"Show again" means reissue.** Only a keyed hash is stored, so the code can't be displayed a second time. Reissuing invalidates the old code. This is how "secure display or reissuance" is met.
 
 **When the code is first issued:** automatically, when the household first opens a confirmed parcel booking. It is not tied to booking confirmation, because the provider confirms and the code must never pass through the provider's session.
 
@@ -197,7 +197,7 @@ delivery_codes
 | Database dump                                     | Keyed hash, key outside the database                                                                                                                                                                                                                                                                            |
 | Leakage through email, logs or URLs               | Not emailed; not in query strings; no-store; log scrubbing test                                                                                                                                                                                                                                                 |
 
-### 2.6 Fallback when no code is available [!] (PO-13)
+### 2.6 Fallback when no code is available (PO-13). **Superseded by doc 12 §4**
 
 The approved decision makes the code the MVP proof. The previous ADR-11 also allowed "name + signature + photo".
 
@@ -253,6 +253,8 @@ This needs explicit PO approval. Without it, a household that never opens the ap
 ---
 
 ## 3. ADR-13: feature flags through `platform_settings`
+
+> **Revised by doc 12 §2–3:** boolean flags became the tri-state `enabled` / `paused` / `emergency_stop`, starting in `emergency_stop`. Dedicated `platform.features.*` permissions replace use of `admin_update_setting`, and `FULFILLMENT_KILL_SWITCH` became `FULFILLMENT_FEATURE_OVERRIDE` (it can only restrict). §3.5 is superseded by the action matrix in doc 12 §2.3.
 
 ### 3.1 What exists [V]
 
@@ -339,7 +341,7 @@ Tests: SEC-19 and SEC-20 (doc 08).
 
 - **Staging isn't connected to GitHub.** Merges don't deploy. Deployments are CLI uploads; the existing ones are 60 days old.
 - **There is no `.vercelignore`.** A CLI deploy from a working folder may upload untracked local files such as `apps/web/.env.local`, which holds **local-stack** secrets and `PAYMENTS_PROVIDER=sandbox`.
-  - [V] **Impact is contained.** Vercel sets `APP_ENV=staging`, and the sandbox provider is refused unless `APP_ENV` is `local` or `test` (`apps/web/lib/payments/provider.ts:14`). Vercel-set variables take precedence over `.env` files.
+  - ~~Impact is contained.~~ **Withdrawn 2026-12-26 (doc 12 §6):** this is a potential security incident until it has been investigated. The sandbox restriction below does not rule out credential exposure. Vercel sets `APP_ENV=staging`, and the sandbox provider is refused unless `APP_ENV` is `local` or `test` (`apps/web/lib/payments/provider.ts:14`). Vercel-set variables take precedence over `.env` files.
   - [NV] Whether the 60-day-old deployments included that file.
 - **Mitigation:**
   - This redeploy uses a **clean git worktree of `f7d071b`** (tracked files plus `.vercel/project.json` only).
@@ -364,7 +366,19 @@ Tests: SEC-19 and SEC-20 (doc 08).
 
 ### 4.4 Deployment record
 
-_Pending._ Running the CLI deploy needs the user's explicit permission in this session.
+Deployed 2026-12-26 with the product owner's go-ahead in this session.
+
+| Step                                                                                         | Result                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy 1: from a clean git worktree of `f7d071b` → `bahayplus-staging-53bxdb9vs`             | Ready, but `/api/health` returned `"version":""`. The CLI didn't detect git metadata in the worktree, and `next.config.ts:49` doesn't fall back on an empty SHA (R-11, doc 12). Same application code, so not rolled back |
+| Deploy 2: from a clean full clone of `f7d071b` → **`bahayplus-staging-b7eai15oq`** (current) | Ready. `/api/health` returns 200 with `version` `f7d071b4a550`, auth ok, database ok                                                                                                                                      |
+| Public pages `/`, `/login`, `/signup`, `/offline`, `/manifest.webmanifest`, `/sw.js`         | 200                                                                                                                                                                                                                       |
+| `/app`, `/provider`, `/worker`, `/admin` signed out                                          | 307 → `/login?next=…`                                                                                                                                                                                                     |
+| Headers on `/login`                                                                          | CSP (still `'unsafe-inline'`, S-03), HSTS (2 y, preload), `X-Frame-Options: DENY`, `nosniff`, `strict-origin-when-cross-origin`                                                                                           |
+| Signed-in manual checks on a phone                                                           | **Not done.** Needs a human tester with staging credentials                                                                                                                                                               |
+| 15-minute runtime-log watch                                                                  | **Not done**                                                                                                                                                                                                              |
+| Rollback target                                                                              | `bahayplus-staging-7m0ozrs92` (`0208c14`) via `vercel rollback`. Under the C-11 investigation it may itself contain local files; prefer redeploying a clean commit                                                        |
+| Observation                                                                                  | The project also serves the alias `bahayplus.vercel.app` (R-9)                                                                                                                                                            |
 
 ---
 

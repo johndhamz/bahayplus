@@ -140,6 +140,15 @@ client_recorded_at timestamptz null; created_at timestamptz not null default now
   - New `private.feature_enabled(p_key)` (master AND key).
   - Design: doc 11, §3.
 
+### 2.9 Additions from PO-13 to PO-15 (2026-12-26; design in doc 12)
+
+- **Feature states:** `feature.*` values become the strings `enabled`, `paused` or `emergency_stop` (starting at `emergency_stop`) instead of booleans. New `private.feature_state(p_key)` (reads `for share`) and `public.set_feature_state(p_key, p_state, p_reason)` (per-transition permissions, aal2, reason, audit). `admin_update_setting` refuses `feature.*` (guarded `create or replace`; existing keys unchanged).
+- **Permissions (data only):** `platform.features.view`, `platform.features.pause`, `platform.features.emergency_stop`, `platform.features.resume`, mapped as in doc 12, §3.2. The TypeScript mirror `modules/authorization/domain/roles.ts` is updated in the same change.
+- **`delivery_verification_exceptions`** (new; no grants; changes only through definer functions) and **`fulfillment_stops.verification_method`** (`code` / `exception_approved`).
+- **Re-quotation:** `request_fulfillment_drafts.revision integer not null default 0`; `quotations.draft_revision integer null` (additive), set by a trigger on quotation insert; `decide_quotation` checks it when a draft exists.
+- **`delivery_codes`:** reissue sets `revoked_at` and keeps `failed_attempts` / `locked_at`; reissue limits are counted over all codes of the booking.
+- **Gated existing functions (R-10):** feature-state checks in `transition_booking`, `reschedule_booking`, `create_work_order`, `assign_work_order` and `update_work_order_status` apply **only** to bookings with a `booking_fulfillments` row.
+
 ### 2.7 Waste provider data
 
 ```

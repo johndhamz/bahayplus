@@ -8,30 +8,27 @@
 
 There are no estimates in days. Sizes are relative: S, M or L.
 
-## Phase 0: Readiness and pre-existing fixes (S–M)
+## Phase 0: Readiness, pre-existing fixes and the C-11 investigation (S–M)
 
-**Goal:** a safe base. This phase adds no new features.
+**Goal:** a safe base. This phase adds no new features. **Exit criteria: doc 12, §11** (they replace the earlier list).
 
-1. Move the repo out of iCloud, or re-clone it (doc 01, §1.3).
-2. Update the stale docs (D1–D6, doc 01, §2). This needs PO approval to edit the launch report.
+1. ✅ Move the repo out of iCloud (now `~/dev/bahayplus`). Removing the old copy is still pending.
+2. Update the stale docs (D1–D6, doc 01, §2; PO-12).
 3. Stabilize the flaky E2E test (`tests/e2e/auth.spec.ts:104`).
-4. Fix the evidence and assignment findings (doc 07, §4):
-   - **F-1:** evidence delete lock;
-   - **F-2:** worker address access after completion (needs PO sign-off, ADR-05);
-   - **F-3:** release the worker window on completion;
-   - **F-4:** `booking_events` immutability trigger, plus pgTAP;
-   - **PG-08:** pgTAP for the service tables.
+4. Fix the evidence and assignment findings (doc 07, §4): F-1, F-2, F-3 (PO-11), F-4 with immutability trigger and pgTAP, PG-08.
 5. **S-04:** orphan-upload cleanup job.
-6. **Per-minute email delivery on staging:** pg_net + pg_cron, or Vercel Pro (PO-10).
-7. **Keep staging awake:** an uptime monitor on `/api/health`. The staging Supabase project was paused on 2026-12-25.
-8. **Safe CLI deploys:** add a `.vercelignore` (`.env*`, `!.env.example`, `supabase/.temp`, `supabase/.branches`), or connect the Vercel project to GitHub so merges deploy (doc 11, §4.2; T-31).
-9. **Staging redeploy of `f7d071b`:** conditions verified (ADR-15, doc 11, §4); record the result in doc 11, §4.4.
-
-**Exit:**
-
-- all existing tests pass;
-- the new pgTAP and security tests for F-1 through F-4 pass;
-- staging is redeployed at HEAD.
+6. **Per-minute email delivery on staging** (PO-10).
+7. **Keep staging awake:** an uptime monitor on `/api/health`.
+8. **C-11 potential incident (ADR-18; doc 12, §6):**
+   1. investigate previous deployment contents (file manifests);
+   2. identify potentially exposed credentials;
+   3. rotate affected secrets where exposure can't be ruled out;
+   4. review deployment and access logs;
+   5. add and verify `.vercelignore`;
+   6. add automated secret scanning (GitHub push protection + `gitleaks` in CI);
+   7. establish deployment file-manifest validation (or Git integration).
+9. ✅ Staging redeploy of `f7d071b` (ADR-15; doc 11, §4.4). Signed-in manual checks still pending.
+10. **R-11:** the build version falls back on an empty commit SHA (`next.config.ts:49`), with a unit test.
 
 ## Phase 1: Shared fulfillment foundation (M)
 
@@ -45,13 +42,15 @@ There are no estimates in days. Sizes are relative: S, M or L.
    - the notification trigger.
 2. **Code:** `modules/fulfillment` (domain and application), `packages/validation/src/fulfillment`.
 3. **Tests:** PG-01 to PG-07, SEC-01 to SEC-11, SEC-15 to SEC-17, INT-01, INT-03, UNIT-01, UNIT-02, UNIT-04.
-4. **Feature flags (approved, ADR-13; doc 11, §3):**
+4. **Feature states (approved, ADR-13 as revised; doc 12, §2–3):**
    - additive `platform_settings` key widening;
-   - seven `feature.*` keys, all `false`;
-   - boolean validation in `admin_update_setting`;
-   - `private.feature_enabled()` at creation entry points only;
+   - seven `feature.*` keys, all starting at `emergency_stop` (R-1);
+   - four `platform.features.*` permissions and their role mappings, plus the TypeScript mirror;
+   - `set_feature_state` (per-transition permission, aal2, reason, audit); `admin_update_setting` refuses `feature.*`;
+   - `private.feature_state()` checked in every gated RPC per the doc 12, §2.3 action matrix;
+   - filter `feature.*` out of the generic admin settings list (`modules/admin/application/admin.ts:306`) and add a feature-controls panel;
    - `lib/config/features.ts`;
-   - the `FULFILLMENT_KILL_SWITCH` environment override;
+   - the `FULFILLMENT_FEATURE_OVERRIDE` environment override (can only restrict);
    - a new runbook, `docs/operations/feature-flags.md`.
 5. **Drafts (approved, ADR-03; doc 11, §1):**
    - `request_fulfillment_drafts` (JSONB, 32 KiB, versioned);
@@ -94,14 +93,16 @@ There are no estimates in days. Sizes are relative: S, M or L.
 3. **UI, worker:** a pickup and delivery step-through with photo, code or signature, failed attempt and return to sender; a branch drop-off receipt.
 4. **Redaction job.**
 5. **Rate limits:** booking and cancel rate limits, plus admin abuse counts (B10).
-6. **Tests:** SEC-03, SEC-04, SEC-08, SEC-09, SEC-13, SEC-16, SEC-21, INT-05, E2E-04 to E2E-07.
+6. **Delivery verification exceptions (ADR-16; doc 12, §4):** `delivery_verification_exceptions`, `fulfillment_stops.verification_method`, worker request and dispatcher approval UI, household notice and dispute, `admin_exception_stats()`.
+7. **Code lifecycle (doc 12, §4.6):** "Generate new code", reissue limits, history-preserving revocation, `DELIVERY_CODE_KEY` provisioning per environment (D-1), fail-closed when it is missing.
+8. **Tests:** SEC-03, SEC-04, SEC-08, SEC-09, SEC-13, SEC-16, SEC-21, SEC-25, SEC-26, INT-05, E2E-04 to E2E-07.
 
-## Phase 3b: Third-party recipients (M), only if ADR-14 is approved (PO-16)
+## Phase 3b: Third-party recipients (M). Direction approved (PO-16); release gated on a security design review
 
-1. The recipient access link (doc 11, §2.7, option B): route handler, hashed token, minimal page, rate limits.
-2. A dedicated security review, with threats T-30 and up.
+1. The recipient access link, designed against the threat model in doc 12, §5.
+2. A dedicated security design review, which must also decide R-8 (independent recipient verification).
 3. Vercel Firewall rules (the S-01 edge layer) as a prerequisite.
-4. Tests: SEC-23, plus E2E for the link.
+4. Tests: SEC-23 (expanded), SEC-27, plus E2E for the link, including a scanner-style GET.
 5. Only after that, turn on `feature.parcel.third_party_recipient` on staging.
 
 ## Phase 4: Recurring collection, W6 (M)
