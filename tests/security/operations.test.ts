@@ -367,6 +367,149 @@ describe("worker assignment visibility", () => {
     const { data: customerFiles } = await customer.client.from("files").select("id").eq("entity_id", workOrderId);
     expect(customerFiles).toHaveLength(1);
   });
+
+  it("after completion the worker keeps the job in their history but loses the address (F-2)", async () => {
+    expect(unwrap(await getWorkOrder(multi.ctx, workOrderId)).status).toBe("completed");
+    expect(unwrap(await listWorkOrders(multi.ctx, { assignedToMe: true })).map((w) => w.id)).toContain(workOrderId);
+    expect(unwrap(await getWorkOrderLocation(multi.ctx, workOrderId))).toBeNull();
+    const viaBooking = await multi.client.rpc("booking_location", { p_booking: bookingId });
+    expect(viaBooking.error).toBeNull();
+    expect(viaBooking.data).toEqual([]);
+    // The dispatcher and the customer are unaffected.
+    expect(unwrap(await getWorkOrderLocation(ownerA.ctx, workOrderId))?.address).toContain("9 Molave St.");
+    const own = await customer.client.rpc("booking_location", { p_booking: bookingId });
+    expect(own.data).toHaveLength(1);
+  });
+
+  it("evidence on a completed job cannot be deleted by the worker or the dispatcher (F-1)", async () => {
+    const { data: rows } = await adminClient().from("files").select("id, object_path").eq("entity_id", workOrderId);
+    expect(rows).toHaveLength(1);
+    const evidence = rows![0]!;
+    for (const actor of [multi, ownerA]) {
+      const row = await actor.client.from("files").delete().eq("id", evidence.id).select("id");
+      expect(row.data ?? []).toEqual([]);
+      await actor.client.storage.from("household-files").remove([evidence.object_path]);
+    }
+    const { data: still } = await adminClient().from("files").select("id").eq("id", evidence.id);
+    expect(still).toHaveLength(1);
+    const download = await customer.client.storage.from("household-files").download(evidence.object_path);
+    expect(download.error).toBeNull();
+    expect(download.data?.size).toBe(16);
+  });
+
+  it("evidence can still be removed while the job is open, and is locked once it is cancelled (F-1)", async () => {
+    const booking = unwrap(
+      await requestBooking(customer.ctx, {
+        householdId: household,
+        serviceId: providerA.serviceId,
+        propertyId: property,
+        start: toManilaLocal(futureSlot(6, 9)),
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).bookingId;
+    const open = unwrap(await createWorkOrder(ownerA.ctx, { bookingId: booking, title: "Open job" })).workOrderId;
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1]);
+    const add = async (name: string) => {
+      const prep = unwrap(
+        await prepareUpload(ownerA.ctx, {
+          householdId: household,
+          entityType: "work_order",
+          entityId: open,
+          purpose: "before_photo",
+          fileName: name,
+          contentType: "image/jpeg",
+          sizeBytes: jpeg.length,
+        }),
+      );
+      const up = await ownerA.client.storage
+        .from("household-files")
+        .upload(prep.objectPath, jpeg, { contentType: "image/jpeg" });
+      expect(up.error).toBeNull();
+      const { data, error } = await ownerA.client
+        .from("files")
+        .insert({
+          household_id: household,
+          object_path: prep.objectPath,
+          entity_type: "work_order",
+          entity_id: open,
+          purpose: "before_photo",
+          file_name: name,
+          content_type: "image/jpeg",
+          size_bytes: jpeg.length,
+        })
+        .select("id, object_path")
+        .single();
+      expect(error).toBeNull();
+      return data!;
+    };
+    // Open job: a mistaken upload can be removed.
+    const mistake = await add("mistake.jpg");
+    const removed = await ownerA.client.from("files").delete().eq("id", mistake.id).select("id");
+    expect(removed.data).toHaveLength(1);
+    const removedObject = await ownerA.client.storage.from("household-files").remove([mistake.object_path]);
+    expect(removedObject.data).toHaveLength(1);
+    // Cancelled job: what is there stays.
+    const kept = await add("kept.jpg");
+    unwrap(await updateWorkOrderStatus(ownerA.ctx, { workOrderId: open, status: "cancelled" }));
+    const refused = await ownerA.client.from("files").delete().eq("id", kept.id).select("id");
+    expect(refused.data ?? []).toEqual([]);
+    await ownerA.client.storage.from("household-files").remove([kept.object_path]);
+    const download = await customer.client.storage.from("household-files").download(kept.object_path);
+    expect(download.error).toBeNull();
+  });
+
+  it("a completed job no longer blocks the worker's time; an unfinished one still does (F-3)", async () => {
+    const { data: assignment } = await adminClient()
+      .from("work_order_assignments")
+      .select("active, ended_at")
+      .eq("work_order_id", workOrderId)
+      .single();
+    expect(assignment?.active).toBe(true);
+    expect(assignment?.ended_at).not.toBeNull();
+
+    const other = unwrap(
+      await requestBooking(customer.ctx, {
+        householdId: household,
+        serviceId: providerA.serviceId,
+        propertyId: property,
+        start: toManilaLocal(futureSlot(7, 9)),
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).bookingId;
+    // Same hours as the completed job.
+    const sameWindow = { start: toManilaLocal(futureSlot(4, 9)), end: toManilaLocal(futureSlot(4, 10)) };
+    const next = unwrap(await createWorkOrder(ownerA.ctx, { bookingId: other, title: "Next job", ...sameWindow }));
+    unwrap(await assignWorkOrder(ownerA.ctx, { workOrderId: next.workOrderId, workerId: multi.id }));
+
+    // That new job is unfinished, so a third one in the same hours is still refused.
+    const third = unwrap(
+      await requestBooking(customer.ctx, {
+        householdId: household,
+        serviceId: providerA.serviceId,
+        propertyId: property,
+        start: toManilaLocal(futureSlot(8, 9)),
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).bookingId;
+    const clashing = unwrap(await createWorkOrder(ownerA.ctx, { bookingId: third, title: "Clash", ...sameWindow }));
+    expect(reasonOf(await assignWorkOrder(ownerA.ctx, { workOrderId: clashing.workOrderId, workerId: multi.id }))).toBe(
+      "worker_unavailable",
+    );
+  });
+
+  it("the booking timeline cannot be edited or erased, even with the service key (F-4)", async () => {
+    const admin = adminClient();
+    const { data: before } = await admin.from("booking_events").select("id, kind").eq("booking_id", bookingId);
+    expect(before!.length).toBeGreaterThan(0);
+    const edit = await admin.from("booking_events").update({ kind: "tampered" }).eq("booking_id", bookingId);
+    expect(edit.error).not.toBeNull();
+    const erase = await admin.from("booking_events").delete().eq("booking_id", bookingId);
+    expect(erase.error).not.toBeNull();
+    const asUser = await customer.client.from("booking_events").delete().eq("booking_id", bookingId);
+    expect(asUser.error).not.toBeNull();
+    const { data: after } = await admin.from("booking_events").select("id, kind").eq("booking_id", bookingId);
+    expect(after).toEqual(before);
+  });
 });
 
 describe("supplier inventory isolation", () => {

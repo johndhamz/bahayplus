@@ -213,6 +213,8 @@ The docs list **16 approved domains** (`docs/README.md:28-30`, `docs/architectur
 
 **New findings from this audit (pre-existing, not caused by the expansion):**
 
+> **Update 2026-12-26:** F-1 to F-4 are fixed by migration `20261226000200_phase0_evidence_assignments.sql`, with tests in `supabase/tests/06_evidence_assignments.test.sql` and `tests/security/operations.test.ts`. The descriptions below record the state at the time of the audit.
+
 - **F-1: evidence files can be deleted after completion.**
   - `files_delete` (`0900:1332`) delegates to `can_access_shared_entity` (`0900:1290-1294`), which does not check work-order status.
   - Assignments stay `active` after completion (`1100:547-548`; only `cancelled` releases them, at `1100:581-583`).

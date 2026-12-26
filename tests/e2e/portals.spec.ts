@@ -29,7 +29,7 @@ test("purchase order: provider orders → supplier accepts, ships, delivers", as
   test.skip(testInfo.project.name !== "desktop", "multi-account journey runs once");
   test.setTimeout(180_000);
   await login(page, DEMO.provider, undefined, `${PROVIDER}/purchasing`);
-  await page.getByRole("link", { name: "Bayanihan Hardware (demo)" }).click();
+  await page.getByRole("link", { name: "Bayanihan Hardware (demo)", exact: true }).click();
   await page.getByRole("textbox", { name: /Quantity of PVC pipe/ }).fill("3");
   await expect(page.getByRole("table", { name: "Products" })).toContainText("₱555.00");
   await page.getByRole("textbox", { name: "Delivery address" }).fill("Mabuhay warehouse, 5 Kalayaan Ave., Quezon City");
