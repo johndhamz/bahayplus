@@ -18,7 +18,7 @@ import {
 import { createProperty } from "@bahayplus/modules/properties";
 import { assignCalendarItem, listCalendarItems, monthRange, shiftMonth } from "@bahayplus/modules/scheduling";
 import { addDays, manilaDateOf } from "@bahayplus/types/dates";
-import { withDb } from "../support/db";
+import { pauseScheduledJob, withDb } from "../support/db";
 import { createListedProvider, futureSlot, toManilaLocal } from "../support/marketplace";
 import { adminClient, cleanupTestUsers, createTestUser, type TestUser } from "../support/supabase";
 
@@ -97,7 +97,13 @@ async function makeReady(deliveryId: string) {
   });
 }
 
+// These tests enqueue, deliver and cancel reminders by hand. The per-minute scheduled worker does the
+// same work, so it is paused here; otherwise a run that crosses a minute boundary can find a reminder
+// already sent or delivered by the worker.
+let resumeReminderWorker: () => Promise<void>;
+
 beforeAll(async () => {
+  resumeReminderWorker = await pauseScheduledJob("bahayplus-reminder-worker");
   [owner, member, guest, outsider, providerOwner] = (await Promise.all(
     ["nt-owner", "nt-member", "nt-guest", "nt-outsider", "nt-provider"].map((l) => createTestUser(l)),
   )) as [TestUser, TestUser, TestUser, TestUser, TestUser];
@@ -125,7 +131,10 @@ beforeAll(async () => {
     .from("service_areas")
     .insert({ organization_id: provider.orgId, province: "Metro Manila", city_municipality: "Pasig" });
 });
-afterAll(cleanupTestUsers);
+afterAll(async () => {
+  await resumeReminderWorker?.();
+  await cleanupTestUsers();
+});
 
 describe("notifications and preferences", () => {
   it("a customer booking notifies the provider team (in-app + queued email) but not the actor", async () => {

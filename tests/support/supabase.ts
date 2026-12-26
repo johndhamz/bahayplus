@@ -73,7 +73,17 @@ export async function verifySecondFactor(user: TestUser): Promise<string> {
     friendlyName: `test-${randomUUID()}`,
   });
   if (error) throw new Error(`mfa enroll failed: ${error.message}`);
-  const verify = await user.client.auth.mfa.challengeAndVerify({ factorId: data.id, code: totp(data.totp.secret) });
+  const attempt = () => user.client.auth.mfa.challengeAndVerify({ factorId: data.id, code: totp(data.totp.secret) });
+  let verify = await attempt();
+  // The local auth service has answered this call with a 500 ("Unexpected failure") twice in CI,
+  // both times in this helper, and never reproducibly. A server error gets one more try, and says
+  // so in the log; CI prints the auth service's own error line (see ci.yml). A rejected code (4xx)
+  // is never retried.
+  if (verify.error && (verify.error.status ?? 0) >= 500) {
+    console.warn(`mfa verify: auth service error, retrying once: ${verify.error.status} ${verify.error.message}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    verify = await attempt();
+  }
   if (verify.error) throw new Error(`mfa verify failed: ${verify.error.message}`);
   return data.totp.secret;
 }
