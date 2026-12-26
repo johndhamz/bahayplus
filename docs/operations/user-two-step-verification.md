@@ -15,6 +15,7 @@ The database is the boundary, not the screens (migration `20261226000100_user_mf
 - `private.session_meets_mfa()` is true when the session is verified (`aal2`), or when the user has no verified factor.
 - **Data API:** `api_hooks.enforce_mfa` is registered as PostgREST's pre-request function (`pgrst.db_pre_request` on the `authenticator` role). It runs before every table, view and function request and answers HTTP 403 `mfa_required` for a password-only session of an account that has a verified factor. So nothing can be missed table by table.
 - **Storage:** a restrictive policy `mfa_required` on `storage.objects` applies the same rule.
+- **Suspended accounts:** the same pre-request function refuses a suspended account first (HTTP 403 `account_suspended`), and Storage has a matching restrictive policy `account_not_suspended` (migration `20261226000300_user_suspension_ban.sql`). This stops an access token that was issued before the suspension and has not yet expired.
 - **App:** `getCurrentUser()` computes `mfaPending`; `requireUser()` and `requireServiceContext()` redirect such a session to `/mfa`, and `getServiceContext()` returns null for it. This is for the user's benefit. An attacker who skips the app still meets the database rule.
 - Accounts without a factor, anonymous requests and service-role jobs are unaffected. A setup that was started but never confirmed does not lock the account.
 - Code attempts are limited to 10 per 15 minutes per user (`mfaVerifyByUser`), on top of Supabase Auth's limits.

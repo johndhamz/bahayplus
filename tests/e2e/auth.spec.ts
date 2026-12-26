@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { loadLocalEnv } from "../support/env";
 import { adminClient } from "../support/supabase";
 import { DEMO_ADMIN_TOTP_SECRET } from "../support/totp";
 import {
@@ -85,6 +86,26 @@ test("wrong password shows a generic error (no account enumeration)", async ({ p
   await page.getByLabel(/^password/i).fill("not-the-password");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Email or password is incorrect.");
+});
+
+test("a suspended account is refused with the same generic error, not a server error", async ({ page }) => {
+  loadLocalEnv();
+  const email = `e2e-suspended-${randomUUID().slice(0, 8)}@bahayplus.test`;
+  const created = await adminClient().auth.admin.createUser({ email, password: DEMO_PASSWORD, email_confirm: true });
+  if (created.error || !created.data.user) throw new Error(`createUser failed: ${created.error?.message}`);
+  const user = created.data.user;
+  try {
+    const ban = await adminClient().auth.admin.updateUserById(user.id, { ban_duration: "876000h" });
+    expect(ban.error).toBeNull();
+    await page.goto("/login");
+    await page.getByRole("textbox", { name: /email/i }).fill(email);
+    await page.getByLabel(/^password/i).fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Email or password is incorrect.");
+    await expect(page).toHaveURL(/\/login/);
+  } finally {
+    await adminClient().auth.admin.deleteUser(user.id);
+  }
 });
 
 test("login returns to the protected page that was requested", async ({ page }) => {

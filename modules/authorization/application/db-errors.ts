@@ -64,6 +64,10 @@ export function mapDbError(error: PostgrestLikeError): AppError {
   }
   // PT403 "mfa_required": the account has two-step verification on and this session has not entered
   // a code (raised by the Data API pre-request hook, api_hooks.enforce_mfa).
+  // PT403 "account_suspended": raised by the same hook for a suspended account's leftover token.
+  if (error.code === "PT403" && key === "account_suspended") {
+    return appError.forbidden(human ?? "This account has been suspended.", key);
+  }
   if (error.code === "PT403" && key === "mfa_required") {
     return appError.forbidden(human ?? "Enter your two-step verification code to continue.", key);
   }
