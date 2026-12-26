@@ -119,6 +119,11 @@ jobs:
       - run: npm run test:db
       - name: Integration & security (RLS, tenant isolation, financial integrity)
         run: npm run test:integration
+      # Diagnostics for an intermittent 500 from the auth service during two-step verification
+      # setup (tests/support/supabase.ts retries it once). Prints nothing sensitive: local test data.
+      - name: Auth service errors on two-step verification (diagnostics)
+        if: always()
+        run: docker logs supabase_auth_bahayplus 2>&1 | grep '"status":500' | grep '/factors' || echo "none"
       - run: npx playwright install --with-deps chromium
       - name: Production build for E2E
         run: npm run build
