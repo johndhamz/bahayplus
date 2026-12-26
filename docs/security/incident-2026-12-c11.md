@@ -83,7 +83,7 @@ This withdraws the earlier concern (doc 12 §6.2 step 4) that builds might have 
 
 ## 7. Open items before closure
 
-1. **Remove or keep the three October deployments.** They hold the untracked files. Recommendation: delete `l4gkvylo6`, `nhemu1qbb` and `7m0ozrs92`. The evidence is captured (§9), and the rollback target is now the clean `b7eai15oq`. **Needs the product owner's go-ahead; not done.**
+1. ✅ **October deployments removed.** On the product owner's instruction, `l4gkvylo6`, `nhemu1qbb` and `7m0ozrs92` were deleted on 2026-12-26 after the evidence was captured (§9). [V] The project now lists only the three clean December deployments, and staging stayed healthy on `a7528f0`. The rollback target is `b7eai15oq`.
 2. **Log review: not done.**
    - Vercel runtime and access logs for October are outside the retention window. [NV]
    - Supabase API and auth logs for the staging project need dashboard access, which this investigation did not have.
