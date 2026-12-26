@@ -61,3 +61,7 @@ export const VerifyMfaInput = z.object({
   next: z.string().optional(),
 });
 export type VerifyMfaInput = z.input<typeof VerifyMfaInput>;
+
+/** Turning two-step verification off needs a current code, so a borrowed session cannot do it. */
+export const DisableMfaInput = z.object({ code: MfaCode });
+export type DisableMfaInput = z.input<typeof DisableMfaInput>;

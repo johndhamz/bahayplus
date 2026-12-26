@@ -4,7 +4,7 @@ Platform admins (`public.platform_admins`) must verify an authenticator app (TOT
 
 ## How it works
 
-- **App:** `/admin` checks the session's assurance level. A password-only (`aal1`) session is redirected to `/mfa`. First-time admins scan a QR code (or type the setup key) into an authenticator app and confirm with a code; later sign-ins only ask for a code. Non-admins get a 404 at `/mfa` as well as at `/admin`.
+- **App:** `/admin` checks the session's assurance level. A password-only (`aal1`) session is redirected to `/mfa`. First-time admins scan a QR code (or type the setup key) into an authenticator app and confirm with a code; later sign-ins only ask for a code. Non-admins without an authenticator app get a 404 at `/mfa` as well as at `/admin`. (Any user may now turn two-step verification on for their own account: see [two-step verification for all accounts](./user-two-step-verification.md).)
 - **Database (the actual boundary):** `private.platform_role_id()` returns a role only when the JWT has `aal = 'aal2'` (migration `20261025001500_admin_mfa.sql`). Every platform permission check goes through it, so RLS policies and `admin_*` functions refuse an `aal1` session even when someone calls the Data API directly with a stolen password.
 - **Supabase Auth:** TOTP enroll and verify must be enabled (`[auth.mfa.totp]` in `supabase/config.toml` locally; on by default on hosted projects. Check with the Management API at `config/auth`, `mfa_totp_*`).
 - **Throttling:** the app limits code attempts to 10 per 15 minutes per admin (`mfaVerifyByUser`), on top of Supabase Auth's own limits.

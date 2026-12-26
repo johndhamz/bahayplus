@@ -1,18 +1,25 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { loadPlatformAccess } from "@bahayplus/modules/authorization";
 import { getMyProfile } from "@bahayplus/modules/identity";
 import { ErrorState } from "@bahayplus/ui/components/feedback/error-state";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { requireServiceContext } from "@/lib/auth/context";
 import { requireUser } from "@/lib/auth/session";
 import { ChangePasswordForm, ProfileForm } from "./account-forms";
+import { TwoStepSettings } from "./two-step-settings";
 
 export const metadata = { title: "Profile & security" };
 
 export default async function AccountPage() {
   const user = await requireUser("/account");
   const ctx = await requireServiceContext("/account");
-  const profile = await getMyProfile(ctx);
+  const [profile, factors, platform] = await Promise.all([
+    getMyProfile(ctx),
+    ctx.db.auth.mfa.listFactors(),
+    loadPlatformAccess(ctx),
+  ]);
+  const twoStepEnabled = (factors.data?.totp.length ?? 0) > 0;
   return (
     <div className="min-h-dvh">
       <header className="flex h-16 items-center gap-4 border-b border-border bg-surface px-4 sm:px-6">
@@ -48,6 +55,15 @@ export default async function AccountPage() {
                 Change password
               </h2>
               <ChangePasswordForm />
+            </section>
+            <section
+              aria-labelledby="two-step-heading"
+              className="rounded-2xl border border-border bg-surface p-5 shadow-card"
+            >
+              <h2 id="two-step-heading" className="mb-4 text-lg font-semibold">
+                Two-step verification
+              </h2>
+              <TwoStepSettings enabled={twoStepEnabled} required={platform.ok} />
             </section>
           </>
         ) : (

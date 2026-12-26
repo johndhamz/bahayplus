@@ -49,12 +49,13 @@ describe("platform admin powers require a second factor (S-02)", () => {
     expect((await fresh.auth.signInWithPassword({ email: admin.email, password: admin.password })).error).toBeNull();
     const ctx = { db: fresh, userId: admin.id };
     expect((await fresh.auth.mfa.getAuthenticatorAssuranceLevel()).data?.nextLevel).toBe("aal2");
-    expect(reasonOf(await listUsersForAdmin(ctx))).toBe("forbidden");
+    // With a verified factor on the account, the Data API refuses the password-only session outright.
+    expect(reasonOf(await listUsersForAdmin(ctx))).toBe("mfa_required");
 
     const { data: factors } = await fresh.auth.mfa.listFactors();
     const wrong = await fresh.auth.mfa.challengeAndVerify({ factorId: factors!.totp[0]!.id, code: "000000" });
     expect(wrong.error).not.toBeNull();
-    expect(reasonOf(await listUsersForAdmin(ctx))).toBe("forbidden");
+    expect(reasonOf(await listUsersForAdmin(ctx))).toBe("mfa_required");
 
     const right = await fresh.auth.mfa.challengeAndVerify({ factorId: factors!.totp[0]!.id, code: totp(secret) });
     expect(right.error).toBeNull();

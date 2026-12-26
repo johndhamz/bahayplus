@@ -64,3 +64,8 @@ export function safeNextPath(next: string | null | undefined, fallback = "/app")
 export function loginRedirectPath(pathname: string, search = ""): string {
   return `${AUTH_ROUTES.login}?next=${encodeURIComponent(`${pathname}${search}`)}`;
 }
+
+/** Where a signed-in session that still owes a two-step verification code is sent. */
+export function mfaRedirectPath(returnTo: string): string {
+  return `${AUTH_ROUTES.mfa}?next=${encodeURIComponent(safeNextPath(returnTo))}`;
+}
