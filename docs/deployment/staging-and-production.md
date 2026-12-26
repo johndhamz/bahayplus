@@ -3,25 +3,32 @@
 ## One-time setup
 
 1. **Supabase:** create two projects in the Singapore region, `bahayplus-staging` and `bahayplus-prod`. Enable PITR on production (Pro plan). Configure Auth URLs and SMTP (see [environment variables](./environment-variables.md)).
-2. **Vercel:** import the repository and set **Root Directory = `apps/web`**. `apps/web/vercel.json` installs and builds from the monorepo root and pins the `sin1` region (close to the Supabase Singapore database).
+2. **Vercel:** import the repository (or run `vercel git connect` in a linked checkout) and set **Root Directory = `apps/web`**. `apps/web/vercel.json` installs and builds from the monorepo root and pins the `sin1` region (close to the Supabase Singapore database).
 3. **Environments:** Preview deployments use the staging Supabase project; Production uses the production project. Set the variables per environment.
 4. **Crons:** `vercel.json` schedules `/api/internal/jobs/deliver` every minute (notification delivery and reminders) and `/api/internal/jobs/daily-bills` daily at 00:20 PHT as a fallback to pg_cron. Per-minute crons need a Vercel Pro plan. On Hobby, use pg_cron + pg_net to call the deliver endpoint with `JOB_RUNNER_SECRET`, or accept daily delivery.
 5. **Domains:** add `bahayplus.ph` to the production project and `staging.bahayplus.ph` to the staging branch. HSTS is sent by the app.
 
 ## Staging deployment (every merge to `main`)
 
-1. CI must be green: format, lint, typecheck, unit, production build, pgTAP, integration and security, and the E2E suite.
-2. Apply migrations to staging: `npx supabase link --project-ref <staging>` then `npx supabase db push`.
-3. The Vercel preview or staging deployment builds automatically. Check `https://staging…/api/health` for `{"status":"ok"}`.
-4. Manual smoke on a mid-range Android phone over mobile data: sign up, create a household, add a property and a bill, browse providers, book, open the calendar, switch to the provider portal and confirm the booking, then install the PWA.
+The Vercel project `bahayplus-staging` is connected to `johndhamz/bahayplus`. A push to `main` builds and deploys staging from the tracked files at that commit. No one runs a deploy command.
+
+1. CI must be green on the pull request before merging: format, lint, typecheck, unit, production build, pgTAP, integration and security, and the E2E suite. **Vercel does not wait for CI on `main`**, so do not merge a red pull request.
+2. Merge. Vercel deploys the merge commit.
+3. Migrations are still applied by hand: `npx supabase db push --dry-run`, then `npx supabase db push`. The pull request says which goes first. If the app needs the new schema, apply the migration before merging; if the old app would break on the new schema, merge first and apply it once the deployment is live.
+4. Check `https://bahayplus-staging.vercel.app/api/health`: `status` is `ok` and `build.commit` is the merge commit. `npm run deploy:preflight -- --verify https://bahayplus-staging.vercel.app` does the same check against your local `HEAD`.
+5. Manual smoke on a mid-range Android phone over mobile data: sign up, create a household, add a property and a bill, browse providers, book, open the calendar, switch to the provider portal and confirm the booking, then install the PWA.
+
+**Only `main` deploys.** `apps/web/vercel.json` turns off deployments for every other branch (`git.deploymentEnabled`, with `ignoreCommand` as a backstop), so pull requests get no preview deployment. The reason: the Preview environment holds the staging service key and points at the staging database, and this repository is public. Vercel's fork protection is also on. To allow previews later, give Preview its own database and keys first, then remove those two settings.
+
+**Rolling back:** in Vercel, open the last good deployment and choose "Promote to Production" (or `vercel rollback <deployment-url>`). Then revert the commit on `main`, or the next merge will redeploy it.
 
 ## Deploying safely
 
 These checks exist because deployments made from a working folder upload **every file in it**, including untracked local files. Design: `docs/expansion/13-independent-review-resolution.md` §6.
 
-**Preferred:** connect the Vercel project to GitHub, so each deployment is built from tracked files at a commit.
+**Normal path:** the project is connected to GitHub (see above), so each deployment is built from tracked files at a commit and nothing from a working folder is uploaded.
 
-**If you deploy with the Vercel CLI,** always deploy from a fresh clone and run the preflight first:
+**If you must deploy with the Vercel CLI** (for example, GitHub or the connection is down), always deploy from a fresh clone and run the preflight first:
 
 ```sh
 git clone https://github.com/johndhamz/bahayplus.git deploy && cd deploy
