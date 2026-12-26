@@ -62,6 +62,11 @@ export function mapDbError(error: PostgrestLikeError): AppError {
       return { code: "VALIDATION_FAILED", message: human ?? "Please check your input.", issues: [], reason: key };
     if (CONFLICT.has(key)) return appError.conflict(human ?? "That change conflicts with the current state.", key);
   }
+  // PT403 "mfa_required": the account has two-step verification on and this session has not entered
+  // a code (raised by the Data API pre-request hook, api_hooks.enforce_mfa).
+  if (error.code === "PT403" && key === "mfa_required") {
+    return appError.forbidden(human ?? "Enter your two-step verification code to continue.", key);
+  }
   // 42501: insufficient_privilege (RLS / grants). PGRST116: no rows for .single().
   if (error.code === "42501") return appError.forbidden(undefined, "rls_denied");
   if (error.code === "PGRST116") return appError.notFound();

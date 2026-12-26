@@ -89,6 +89,15 @@ describe("database error mapping", () => {
     expect(mapDbError({ code: "P0001", message: "unauthenticated" })).toMatchObject({ code: "UNAUTHENTICATED" });
   });
 
+  it("maps a session that still owes a two-step verification code", () => {
+    expect(mapDbError({ code: "PT403", message: "mfa_required", details: "Enter a code." })).toEqual({
+      code: "FORBIDDEN",
+      message: "Enter a code.",
+      reason: "mfa_required",
+    });
+    expect(mapDbError({ code: "PT403", message: "something_else" })).toMatchObject({ code: "INTERNAL" });
+  });
+
   it("maps Postgres/PostgREST errors without leaking internals", () => {
     expect(mapDbError({ code: "42501", message: "new row violates row-level security policy" })).toMatchObject({
       code: "FORBIDDEN",
