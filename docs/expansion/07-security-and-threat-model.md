@@ -116,10 +116,10 @@ Each threat is rated by likelihood × impact. **Existing** = a control already i
 
 These were found during discovery and are not caused by the expansion. See doc 01, §1.11.
 
-- **F-1:** evidence delete after completion.
-- **F-2:** worker address access after completion.
-- **F-3:** a completed assignment still blocks the worker's window.
-- **F-4:** `booking_events` has no immutability trigger.
+- **F-1:** evidence delete after completion. **Fixed** in `20261226000200_phase0_evidence_assignments.sql`: files on a completed or cancelled work order cannot be deleted (row or stored object).
+- **F-2:** worker address access after completion. **Fixed** in the same migration: the worker keeps the job in their history but the address functions stop answering once the job is completed. Dispatchers and the household are unaffected.
+- **F-3:** a completed assignment still blocks the worker's window. **Fixed** in the same migration: completion sets `ended_at`, and the overlap rule only counts assignments that are active and not ended.
+- **F-4:** `booking_events` has no immutability trigger. **Fixed** in the same migration (`booking_events_immutable`; pgTAP PG-04 extended).
 - **F-5:** no work-order audit trail.
 
 **F-1 through F-3 should ship in Phase 0, before any new feature**, because the new flows depend on them.

@@ -33,11 +33,11 @@ select is(
   'private tables (job runs, webhook replay ledger, delivery attempts, settings) are unreadable by API roles');
 
 select is(
-  (select array_agg(t order by t) from unnest(array['audit_logs', 'payment_events', 'stock_movements']) t
+  (select array_agg(t order by t) from unnest(array['audit_logs', 'booking_events', 'payment_events', 'stock_movements']) t
     where not exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
                       where c.relname = t and c.relnamespace = 'public'::regnamespace and g.tgname like '%immutable%')),
   null,
-  'financial and audit histories are append-only (immutability triggers present)'
+  'financial, audit and booking histories are append-only (immutability triggers present)'
 );
 
 select is(

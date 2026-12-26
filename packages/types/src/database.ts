@@ -4132,6 +4132,7 @@ export type Database = {
           active: boolean;
           assigned_by: string | null;
           created_at: string;
+          ended_at: string | null;
           id: string;
           organization_id: string;
           time_window: unknown;
@@ -4145,6 +4146,7 @@ export type Database = {
           active?: boolean;
           assigned_by?: string | null;
           created_at?: string;
+          ended_at?: string | null;
           id?: string;
           organization_id: string;
           time_window: unknown;
@@ -4157,6 +4159,7 @@ export type Database = {
           active?: boolean;
           assigned_by?: string | null;
           created_at?: string;
+          ended_at?: string | null;
           id?: string;
           organization_id?: string;
           time_window?: unknown;
