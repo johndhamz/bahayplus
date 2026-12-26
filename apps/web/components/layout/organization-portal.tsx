@@ -9,6 +9,7 @@ import { roleLabel } from "@/lib/config/roles";
 import { LAST_CONTEXT_COOKIE } from "@/lib/config/routes";
 import { ContextSwitcher } from "./context-switcher";
 import { PortalShell } from "./portal-shell";
+import { RememberContext } from "./remember-context";
 
 type OrgPortal = "provider" | "supplier";
 const KIND = { provider: "service_provider", supplier: "supplier" } as const;
@@ -75,6 +76,7 @@ export async function OrganizationPortalShell({
         />
       }
     >
+      <RememberContext portal={portal} id={organizationId} />
       {children}
     </PortalShell>
   );
