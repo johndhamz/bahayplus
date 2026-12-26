@@ -34,8 +34,11 @@ export async function loginAction(input: unknown): Promise<ActionResult> {
         error: { code: "FORBIDDEN", message: "Please verify your email first. Check your inbox for the link we sent." },
       };
     }
-    if (error.code === "invalid_credentials") {
-      // Same message for unknown email and wrong password (no account enumeration).
+    if (error.code === "invalid_credentials" || error.code === "user_banned") {
+      // Same message for unknown email and wrong password (no account enumeration). A suspended
+      // account gets it too: the auth service reports the ban before it checks the password, so a
+      // distinct message would tell anyone who types an email that the account exists and is suspended.
+      if (error.code === "user_banned") console.warn("[auth] sign-in refused: account suspended");
       return { ok: false, error: { code: "UNAUTHENTICATED", message: "Email or password is incorrect." } };
     }
     if (error.status === 429 || error.code === "over_request_rate_limit") {

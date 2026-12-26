@@ -23,6 +23,14 @@ export function anonClient(): TestClient {
   });
 }
 
+/** A client that sends a fixed access token, the way a caller holding only that token would. */
+export function clientWithToken(accessToken: string): TestClient {
+  return createClient<Database>(url(), requireEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 const created: string[] = [];
 
 export function uniqueEmail(label: string): string {

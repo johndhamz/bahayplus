@@ -95,6 +95,11 @@ describe("database error mapping", () => {
       message: "Enter a code.",
       reason: "mfa_required",
     });
+    expect(mapDbError({ code: "PT403", message: "account_suspended", details: "Suspended." })).toEqual({
+      code: "FORBIDDEN",
+      message: "Suspended.",
+      reason: "account_suspended",
+    });
     expect(mapDbError({ code: "PT403", message: "something_else" })).toMatchObject({ code: "INTERNAL" });
   });
 

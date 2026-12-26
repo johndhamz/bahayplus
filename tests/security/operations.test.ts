@@ -50,6 +50,7 @@ import {
   adminClient,
   anonClient,
   cleanupTestUsers,
+  clientWithToken,
   createTestUser,
   verifySecondFactor,
   type TestUser,
@@ -768,15 +769,41 @@ describe("platform administration", () => {
         await setUserSuspension(superAdmin.ctx, { userId: superAdmin.id, suspend: true, reason: "Oops myself" }),
       ),
     ).toBe("invalid_input");
+    const tokenBefore = (await nobody.client.auth.getSession()).data.session?.access_token;
+    expect(tokenBefore).toBeTruthy();
+    expect((await nobody.client.from("profiles").select("id").eq("id", nobody.id)).data).toHaveLength(1);
     unwrap(await setUserSuspension(superAdmin.ctx, { userId: nobody.id, suspend: true, reason: "Spam account" }));
+    // The access token issued before the suspension is still unexpired, but it no longer opens
+    // anything: not tables, not functions, not Storage.
+    const stale = clientWithToken(tokenBefore!);
+    const staleRead = await stale.from("profiles").select("id").eq("id", nobody.id);
+    expect(staleRead.status).toBe(403);
+    expect(staleRead.error?.message).toBe("account_suspended");
+    const staleRpc = await stale.rpc("create_household", { p_name: "Suspended household" } as never);
+    expect(staleRpc.status).toBe(403);
+    expect((await stale.storage.from("household-files").list(household)).data ?? []).toEqual([]);
+    // Everyone else is unaffected.
+    expect((await customer.client.from("profiles").select("id").eq("id", customer.id)).data).toHaveLength(1);
     expect(await auditCount("platform.user_suspended", nobody.id)).toBe(1);
+    // The auth service refuses the account as banned. (It used to fail with a 500, because the ban
+    // date was 'infinity', which it cannot read.)
     const signIn = await anonClient().auth.signInWithPassword({ email: nobody.email, password: nobody.password });
-    expect(signIn.error).not.toBeNull();
+    expect(signIn.error?.code).toBe("user_banned");
+    expect(signIn.error?.status).toBe(400);
+    // Their earlier session is refused too, and the rest of the auth service still works for them.
+    const lookup = await adminClient().auth.admin.getUserById(nobody.id);
+    expect(lookup.error).toBeNull();
+    expect(new Date(lookup.data.user!.banned_until!).getFullYear()).toBeGreaterThan(new Date().getFullYear() + 90);
+    expect(unwrap(await listUsersForAdmin(superAdmin.ctx, { search: nobody.email }))[0]?.suspended).toBe(true);
     unwrap(await setUserSuspension(superAdmin.ctx, { userId: nobody.id, suspend: false, reason: "Appeal granted" }));
     expect(
       (await anonClient().auth.signInWithPassword({ email: nobody.email, password: nobody.password })).error,
     ).toBeNull();
-    expect(unwrap(await listUsersForAdmin(superAdmin.ctx, { search: nobody.email }))[0]?.email).toBe(nobody.email);
+    // Reinstated: the old token works again until it expires.
+    expect((await stale.from("profiles").select("id").eq("id", nobody.id)).data).toHaveLength(1);
+    const reinstated = unwrap(await listUsersForAdmin(superAdmin.ctx, { search: nobody.email }))[0];
+    expect(reinstated?.email).toBe(nobody.email);
+    expect(reinstated?.suspended).toBe(false);
   });
 
   it("categories and settings changes are permission-checked and audited", async () => {
