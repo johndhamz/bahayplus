@@ -31,23 +31,17 @@ export function isProtectedPath(pathname: string): boolean {
   return portalOf(pathname) !== null || PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-/** Cookies remembering the last context opened per portal (a convenience only — always re-authorized). */
+/**
+ * Cookies remembering the last context opened per portal (a convenience only, always re-authorized).
+ * Written in the browser by `RememberContext`, so they are not HttpOnly. The names differ from the
+ * earlier proxy-written `bp_last_*` cookies, which were HttpOnly and so cannot be overwritten from
+ * the browser.
+ */
 export const LAST_CONTEXT_COOKIE = {
-  app: "bp_last_household",
-  provider: "bp_last_provider",
-  supplier: "bp_last_supplier",
+  app: "bp_recent_household",
+  provider: "bp_recent_provider",
+  supplier: "bp_recent_supplier",
 } as const;
-
-const CONTEXT_PATH =
-  /^\/(app\/h|provider\/o|supplier\/o)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i;
-
-/** Extracts the context id from a tenant-scoped path, e.g. /app/h/{id}/bills → { cookie, id }. */
-export function contextFromPath(pathname: string): { cookie: string; id: string } | null {
-  const match = CONTEXT_PATH.exec(pathname);
-  if (!match) return null;
-  const portal = match[1] === "app/h" ? "app" : match[1] === "provider/o" ? "provider" : "supplier";
-  return { cookie: LAST_CONTEXT_COOKIE[portal], id: match[2]!.toLowerCase() };
-}
 
 /** Only allow same-origin relative redirects (prevents open redirects via ?next=). */
 export function safeNextPath(next: string | null | undefined, fallback = "/app"): string {

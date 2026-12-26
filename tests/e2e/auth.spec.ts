@@ -134,6 +134,16 @@ test("a user with multiple households can switch context", async ({ page }) => {
   await menu.getByRole("menuitem", { name: /Santos Household/ }).click();
   await expect(page).toHaveURL(new RegExp(`/app/h/${DEMO_IDS.santosHousehold}$`));
   await expect(page.getByRole("button", { name: /Current: Santos Household/ })).toContainText("Guest");
+  // Opening the switcher makes the browser prefetch the other household's page in the background.
+  // That must not change which household is remembered: only really opening one does.
+  const prefetched = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === `/app/h/${DEMO_IDS.delaCruzHousehold}` && res.request().method() === "GET",
+    { timeout: 15_000 },
+  );
+  await page.getByRole("button", { name: /Current: Santos Household/ }).click();
+  await expect(page.getByRole("menu").getByRole("menuitem", { name: /Dela Cruz Household/ })).toBeVisible();
+  await prefetched;
+  await page.keyboard.press("Escape");
   // The last-used household is remembered (and re-authorized) on the next visit.
   await page.goto("/app");
   await expect(page).toHaveURL(new RegExp(`/app/h/${DEMO_IDS.santosHousehold}$`));

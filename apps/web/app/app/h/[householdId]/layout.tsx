@@ -1,5 +1,6 @@
 import { ContextSwitcher } from "@/components/layout/context-switcher";
 import { PortalShell } from "@/components/layout/portal-shell";
+import { RememberContext } from "@/components/layout/remember-context";
 import { getMyContexts, requireHouseholdAccess } from "@/lib/auth/context";
 import { roleLabel } from "@/lib/config/roles";
 
@@ -25,6 +26,7 @@ export default async function HouseholdLayout({ children, params }: LayoutProps<
         />
       }
     >
+      <RememberContext portal="app" id={householdId} />
       {children}
     </PortalShell>
   );
