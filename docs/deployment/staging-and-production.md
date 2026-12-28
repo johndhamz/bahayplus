@@ -12,7 +12,7 @@
 
 The Vercel project `bahayplus-staging` is connected to `johndhamz/bahayplus`. A push to `main` builds and deploys staging from the tracked files at that commit. No one runs a deploy command.
 
-1. CI must be green on the pull request before merging: format, lint, typecheck, unit, production build, pgTAP, integration and security, and the E2E suite. **Vercel does not wait for CI on `main`**, so do not merge a red pull request.
+1. CI must be green on the pull request before merging: format, lint, typecheck, unit, production build, pgTAP, integration and security, and the E2E suite. GitHub enforces this: `main` is a protected branch that requires the four CI checks (format/lint/typecheck/unit, migrations/pgTAP/integration/E2E, production build, secret scan) to pass on a branch that is up to date with `main`. The rule applies to administrators too, and direct pushes, force pushes and deletion of `main` are blocked. Vercel itself still does not wait for the CI run on `main` after the merge. If a check is renamed in `.github/workflows/ci.yml`, update the required checks in the repository's branch protection settings or merges will be blocked.
 2. Merge. Vercel deploys the merge commit.
 3. Migrations are still applied by hand: `npx supabase db push --dry-run`, then `npx supabase db push`. The pull request says which goes first. If the app needs the new schema, apply the migration before merging; if the old app would break on the new schema, merge first and apply it once the deployment is live.
 4. Check `https://bahayplus-staging.vercel.app/api/health`: `status` is `ok` and `build.commit` is the merge commit. `npm run deploy:preflight -- --verify https://bahayplus-staging.vercel.app` does the same check against your local `HEAD`.
