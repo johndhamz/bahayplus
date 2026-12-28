@@ -4547,6 +4547,7 @@ export type Database = {
         Args: { p_delivery: string; p_error: string; p_msg_id: number; p_retryable?: boolean };
         Returns: string;
       };
+      generate_mfa_recovery_codes: { Args: Record<PropertyKey, never>; Returns: string[] };
       get_household_invitation: {
         Args: { p_token: string };
         Returns: {
@@ -4601,6 +4602,7 @@ export type Database = {
           token: string;
         }[];
       };
+      mfa_recovery_codes_remaining: { Args: Record<PropertyKey, never>; Returns: number };
       monthly_spending: {
         Args: { p_household: string; p_months?: number; p_property?: string };
         Returns: {
@@ -4668,6 +4670,7 @@ export type Database = {
         Args: { p_idempotency_key: string; p_note: string; p_product: string; p_quantity: number; p_reason: string };
         Returns: string;
       };
+      redeem_mfa_recovery_code: { Args: { p_code: string; p_user: string }; Returns: boolean };
       remove_household_member: { Args: { p_member: string }; Returns: undefined };
       remove_organization_member: { Args: { p_member: string }; Returns: undefined };
       reply_to_review: { Args: { p_reply: string; p_review: string }; Returns: undefined };
@@ -4781,6 +4784,7 @@ export type Database = {
           revenue_centavos: number;
         }[];
       };
+      sync_two_step_status: { Args: Record<PropertyKey, never>; Returns: boolean };
       toggle_checklist_item: { Args: { p_done: boolean; p_item: string }; Returns: undefined };
       transition_booking: { Args: { p_action: string; p_booking: string; p_reason?: string }; Returns: undefined };
       update_delivery: { Args: { p_detail?: string; p_po: string; p_status: string }; Returns: undefined };
