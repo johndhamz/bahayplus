@@ -148,7 +148,27 @@ export async function deleteFile(ctx: ServiceContext, input: unknown): Promise<R
   if (!parsed.ok) return parsed;
   const { data, error } = await ctx.db.from("files").delete().eq("id", parsed.value.fileId).select("object_path");
   if (error) return err(mapDbError(error));
-  if (!data || data.length === 0) return err(appError.notFound("File not found."));
+  if (!data || data.length === 0) return err(await explainRefusedDelete(ctx, parsed.value.fileId));
   await ctx.db.storage.from(HOUSEHOLD_BUCKET).remove([data[0]!.object_path]);
   return ok(true);
+}
+
+/**
+ * Nothing was deleted: say why. The database refuses silently (row-level security), so a file the
+ * user can see but may not delete would otherwise be reported as missing. A file they cannot see
+ * stays "not found", so its existence is not revealed.
+ */
+async function explainRefusedDelete(ctx: ServiceContext, fileId: string) {
+  const { data: file } = await ctx.db.from("files").select("entity_type, entity_id").eq("id", fileId).maybeSingle();
+  if (!file) return appError.notFound("File not found.");
+  if (file.entity_type === "work_order") {
+    const { data: job } = await ctx.db.from("work_orders").select("status").eq("id", file.entity_id).maybeSingle();
+    if (job && (job.status === "completed" || job.status === "cancelled")) {
+      return appError.conflict(
+        "This file is part of the record of a finished job and can't be deleted.",
+        "evidence_locked",
+      );
+    }
+  }
+  return appError.forbidden("You don't have permission to delete this file.");
 }
