@@ -22,7 +22,7 @@ import {
   toggleChecklistItem,
   updateWorkOrderStatus,
 } from "@bahayplus/modules/bookings";
-import { prepareUpload } from "@bahayplus/modules/files";
+import { deleteFile, prepareUpload } from "@bahayplus/modules/files";
 import { createHousehold } from "@bahayplus/modules/households";
 import {
   acceptOrganizationInvitation,
@@ -391,6 +391,17 @@ describe("worker assignment visibility", () => {
       expect(row.data ?? []).toEqual([]);
       await actor.client.storage.from("household-files").remove([evidence.object_path]);
     }
+    // The app says why, instead of claiming the file is missing.
+    const refused = await deleteFile(ownerA.ctx, { fileId: evidence.id });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.error.code).toBe("CONFLICT");
+      expect(refused.error.reason).toBe("evidence_locked");
+    }
+    // Someone who cannot see the file learns nothing about it.
+    const stranger = await deleteFile(ownerB.ctx, { fileId: evidence.id });
+    expect(stranger.ok).toBe(false);
+    if (!stranger.ok) expect(stranger.error.code).toBe("NOT_FOUND");
     const { data: still } = await adminClient().from("files").select("id").eq("id", evidence.id);
     expect(still).toHaveLength(1);
     const download = await customer.client.storage.from("household-files").download(evidence.object_path);

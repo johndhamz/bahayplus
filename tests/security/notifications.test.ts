@@ -64,23 +64,29 @@ async function delivery(notificationId: string, channel: string) {
  * completed as "test-drain" so they don't linger in the shared local queue.
  */
 async function claimEmail(deliveryId: string) {
-  const { data, error } = await admin().rpc("claim_notification_deliveries", {
-    p_channel: "email",
-    p_batch: 100,
-    p_visibility_seconds: 60,
-  });
-  if (error) throw new Error(error.message);
-  let mine: (typeof data)[number] | undefined;
-  for (const row of data ?? []) {
-    if (row.delivery_id === deliveryId) mine = row;
-    else
-      await admin().rpc("complete_notification_delivery", {
-        p_delivery: row.delivery_id,
-        p_msg_id: row.msg_id,
-        p_provider: "test-drain",
-      });
+  // Other tests (and earlier runs) leave emails queued. Keep claiming and completing those until
+  // this delivery turns up or nothing claimable is left; one batch is not always enough.
+  for (let round = 0; round < 50; round++) {
+    const { data, error } = await admin().rpc("claim_notification_deliveries", {
+      p_channel: "email",
+      p_batch: 100,
+      p_visibility_seconds: 60,
+    });
+    if (error) throw new Error(error.message);
+    const rows = data ?? [];
+    let mine: (typeof rows)[number] | undefined;
+    for (const row of rows) {
+      if (row.delivery_id === deliveryId) mine = row;
+      else
+        await admin().rpc("complete_notification_delivery", {
+          p_delivery: row.delivery_id,
+          p_msg_id: row.msg_id,
+          p_provider: "test-drain",
+        });
+    }
+    if (mine || rows.length === 0) return mine;
   }
-  return mine;
+  return undefined;
 }
 
 /** Skips the backoff wait so a retry can be claimed immediately. */
