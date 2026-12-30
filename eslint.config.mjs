@@ -39,6 +39,7 @@ const eslintConfig = defineConfig([
       // Payments: provider references and verified webhook events are written with the service role only.
       "apps/web/lib/payments/**",
       // Rate limiting writes counters with the service role (the counter function is not exposed to clients).
+      // Backup codes are checked the same way, for a session that cannot reach the database yet.
       "apps/web/lib/security/**",
       "apps/web/app/api/webhooks/payments/**",
     ],

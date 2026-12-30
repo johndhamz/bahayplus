@@ -65,3 +65,16 @@ export type VerifyMfaInput = z.input<typeof VerifyMfaInput>;
 /** Turning two-step verification off needs a current code, so a borrowed session cannot do it. */
 export const DisableMfaInput = z.object({ code: MfaCode });
 export type DisableMfaInput = z.input<typeof DisableMfaInput>;
+
+/** Creating backup codes replaces the old ones, so it needs a current code too. */
+export const GenerateRecoveryCodesInput = z.object({ code: MfaCode });
+export type GenerateRecoveryCodesInput = z.input<typeof GenerateRecoveryCodesInput>;
+
+/** A backup code as shown to the user ("ab12-cd34-ef56"); dashes, spaces and capitals are forgiven. */
+export const RecoveryCode = z
+  .string()
+  .transform((v) => v.replace(/[\s-]/g, "").toLowerCase())
+  .pipe(z.string().regex(/^[0-9a-f]{12}$/, "Enter one of your backup codes, like ab12-cd34-ef56."));
+
+export const RedeemRecoveryCodeInput = z.object({ code: RecoveryCode });
+export type RedeemRecoveryCodeInput = z.input<typeof RedeemRecoveryCodeInput>;

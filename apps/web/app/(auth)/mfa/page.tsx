@@ -5,7 +5,7 @@ import { getSignedInContext } from "@/lib/auth/context";
 import { requireUser } from "@/lib/auth/session";
 import { signOutAction } from "@/lib/actions/identity";
 import { safeNextPath } from "@/lib/config/routes";
-import { MfaEnrollment, MfaVerifyForm } from "./mfa-forms";
+import { MfaEnrollment, MfaVerifyForm, RecoveryCodeForm } from "./mfa-forms";
 
 export const metadata = { title: "Two-step verification" };
 
@@ -32,6 +32,7 @@ export default async function MfaPage({ searchParams }: PageProps<"/mfa">) {
     return (
       <Shell description="Enter the 6-digit code from your authenticator app to continue.">
         <MfaVerifyForm factorId={factor.id} next={next} />
+        <RecoveryCodeForm />
       </Shell>
     );
   }

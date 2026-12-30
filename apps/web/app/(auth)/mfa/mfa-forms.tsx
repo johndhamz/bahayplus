@@ -7,8 +7,13 @@ import { SubmitButton } from "@bahayplus/ui/components/forms/submit-button";
 import { Button } from "@bahayplus/ui/components/ui/button";
 import { Input } from "@bahayplus/ui/components/ui/input";
 import { useActionForm } from "@bahayplus/ui/hooks/use-action-form";
-import { VerifyMfaInput } from "@bahayplus/validation/identity/auth";
-import { startTotpEnrollmentAction, verifyTotpAction, type TotpEnrollment } from "@/lib/actions/mfa";
+import { RedeemRecoveryCodeInput, VerifyMfaInput } from "@bahayplus/validation/identity/auth";
+import {
+  redeemRecoveryCodeAction,
+  startTotpEnrollmentAction,
+  verifyTotpAction,
+  type TotpEnrollment,
+} from "@/lib/actions/mfa";
 
 export function MfaVerifyForm({ factorId, next }: { factorId: string; next: string }) {
   const { form, onSubmit, pending, formError } = useActionForm({
@@ -33,6 +38,49 @@ export function MfaVerifyForm({ factorId, next }: { factorId: string; next: stri
       </FormField>
       <SubmitButton pending={pending} pendingLabel="Verifying…" size="lg">
         Verify
+      </SubmitButton>
+    </form>
+  );
+}
+
+/** For a user who lost their authenticator app: one backup code signs them in and turns two-step off. */
+export function RecoveryCodeForm() {
+  const [open, setOpen] = useState(false);
+  const { form, onSubmit, pending, formError } = useActionForm({
+    schema: RedeemRecoveryCodeInput,
+    defaultValues: { code: "" },
+    action: redeemRecoveryCodeAction,
+  });
+  if (!open) {
+    return (
+      <Button type="button" variant="link" className="w-fit self-center" onClick={() => setOpen(true)}>
+        Lost your phone? Use a backup code
+      </Button>
+    );
+  }
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 rounded-xl border border-border p-4">
+      <p className="text-sm text-muted-foreground">
+        Enter one of the backup codes you saved. It signs you in and turns two-step verification off, so set it up again
+        afterwards. Each code works once.
+      </p>
+      <FormAlert message={formError} />
+      <FormField control={form.control} name="code" label="Backup code" required>
+        {(field, a11y) => (
+          <Input
+            {...field}
+            {...a11y}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={20}
+            placeholder="ab12-cd34-ef56"
+            className="font-mono tracking-widest"
+          />
+        )}
+      </FormField>
+      <SubmitButton pending={pending} pendingLabel="Checking…" variant="outline">
+        Use backup code
       </SubmitButton>
     </form>
   );

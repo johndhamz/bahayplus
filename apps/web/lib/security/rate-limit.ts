@@ -14,6 +14,7 @@ export const RATE_LIMITS = {
   passwordResetByEmail: { limit: 3, windowSeconds: 3600 },
   invitationsByUser: { limit: 30, windowSeconds: 3600 },
   mfaVerifyByUser: { limit: 10, windowSeconds: 900 },
+  mfaRecoveryByUser: { limit: 5, windowSeconds: 900 },
 } satisfies Record<string, Rule>;
 
 /** Client IP as seen by Vercel's edge (first X-Forwarded-For hop), or "unknown". */

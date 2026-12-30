@@ -17,7 +17,7 @@ Platform admins (`public.platform_admins`) must verify an authenticator app (TOT
 
 ## An admin lost their phone
 
-There are no recovery codes. Another person with database access removes the factor; the admin then enrolls a new one on their next sign-in.
+If they saved backup codes, one of them signs them in and removes the authenticator app; they then enroll a new one before reaching the admin portal (see [two-step verification](./user-two-step-verification.md)). Otherwise another person with database access removes the factor; the admin then enrolls a new one on their next sign-in.
 
 ```sql
 -- Supabase SQL editor (production/staging). Confirm the person's identity out of band first.

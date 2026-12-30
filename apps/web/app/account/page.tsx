@@ -11,7 +11,8 @@ import { TwoStepSettings } from "./two-step-settings";
 
 export const metadata = { title: "Profile & security" };
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: PageProps<"/account">) {
+  const backupCodeUsed = (await searchParams).notice === "backup-code-used";
   const user = await requireUser("/account");
   const ctx = await requireServiceContext("/account");
   const [profile, factors, platform] = await Promise.all([
@@ -20,6 +21,7 @@ export default async function AccountPage() {
     loadPlatformAccess(ctx),
   ]);
   const twoStepEnabled = (factors.data?.totp.length ?? 0) > 0;
+  const backupCodes = twoStepEnabled ? await ctx.db.rpc("mfa_recovery_codes_remaining") : null;
   return (
     <div className="min-h-dvh">
       <header className="flex h-16 items-center gap-4 border-b border-border bg-surface px-4 sm:px-6">
@@ -63,7 +65,17 @@ export default async function AccountPage() {
               <h2 id="two-step-heading" className="mb-4 text-lg font-semibold">
                 Two-step verification
               </h2>
-              <TwoStepSettings enabled={twoStepEnabled} required={platform.ok} />
+              {backupCodeUsed && !twoStepEnabled ? (
+                <p role="status" className="mb-4 rounded-lg border border-border bg-muted p-3 text-sm">
+                  You signed in with a backup code, so two-step verification is now off. Set it up again below to keep
+                  your account protected.
+                </p>
+              ) : null}
+              <TwoStepSettings
+                enabled={twoStepEnabled}
+                required={platform.ok}
+                backupCodesRemaining={backupCodes?.data ?? 0}
+              />
             </section>
           </>
         ) : (
